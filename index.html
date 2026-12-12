@@ -440,7 +440,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v1.4';
+const APP_VER = 'v1.5';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -1592,7 +1592,7 @@ function renderSettings() {
     '<div class="igRow"><span>Postfach</span><b>' + esc(c.mailAdresse) + ' → Gmail</b></div>' +
     (ml && ml.zeit ? '<div class="igRow"><span>Zuletzt geprüft</span><b>' + esc(new Date(ml.zeit).toLocaleString('de-DE')) + '</b></div>' +
       '<div class="igRow"><span>Insgesamt</span><b>' + (ml.gesamtGeprueft || 0) + ' Mails geprüft · ' + (ml.gesamtImportiert || 0) + ' Dokumente abgelegt</b></div>' : '') +
-    '<div class="igMut" style="margin:6px 0">Alle 15 Min. automatisch. Werbung, Newsletter und Versandinfos werden aussortiert' + (c.mailLoeschen ? '; weitergeleitete Mails landen danach im Gmail-Papierkorb (Original bleibt bei Web.de).' : '.') + ' Einzelne Mails kannst du in Gmail auch von Hand mit dem Label „Belege“ markieren.</div>' +
+    '<div class="igMut" style="margin:6px 0">Alle 15 Min. automatisch. Werbung, Newsletter und Versandinfos werden aussortiert' + (c.mailLoeschen ? '; weitergeleitete Mails landen danach im Gmail-Papierkorb (Original bleibt bei Web.de).' : '.') + ' <b>Bewusst ablegen:</b> „##“ in den Betreff schreiben (z. B. „WG: ## Termin Heizung“) – dann wird der ganze Verlauf ohne Prüfung als PDF abgelegt und dem passenden Vorgang zugeordnet.</div>' +
     '<div class="btns"><button class="igSecBtn" id="sMailNow">Postfach jetzt prüfen</button></div>'
     : '<div class="igMut">Noch nicht eingerichtet. Im Apps-Script oben bei <b>MAIL_ADRESSE</b> deine Web.de-Adresse eintragen, speichern, <b>einrichten</b> ausführen und eine neue Version bereitstellen. Dann in Web.de eine Weiterleitung an deine Gmail-Adresse anlegen.</div>';
   const mb = $('#sMailNow'); if (mb) mb.onclick = mailJetzt;

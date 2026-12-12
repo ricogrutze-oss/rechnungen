@@ -102,6 +102,8 @@ Garantiekarten und Herstellergarantien ohne Betrag werden als **Garantieschein**
 
 Alle 15 Minuten holt der Dienst neue weitergeleitete Mails. Ohne Anhang und ohne typische Wörter (Rechnung, Vertrag, Abrechnung, Mahnung …) fliegen sie ohne KI raus; der Rest wird von der KI geprüft. Werbung, Newsletter, Versand- und Login-Mails werden aussortiert, Rechnungen/Verträge/Schreiben als PDF abgelegt (AGB und Widerrufsbelehrungen nicht). Steht die Rechnung nur im Mailtext, wird daraus ein PDF. Einzelne Mails kannst du in Gmail auch von Hand mit dem Label **Belege** markieren.
 
+**Bewusst ablegen:** Steht **„##“** im Betreff (z. B. beim Weiterleiten „WG: ## Termin Heizung“), wird der ganze Mail-Verlauf ohne Werbeprüfung als ein PDF abgelegt – mit allen Anhängen – und von der KI als Schreiben dem passenden Vorgang zugeordnet.
+
 Ohne Netz: Scans werden auf dem Handy zwischengespeichert und automatisch hochgeladen, sobald wieder Verbindung besteht.
 
 ## Grenzen

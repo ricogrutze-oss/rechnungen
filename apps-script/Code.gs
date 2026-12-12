@@ -27,7 +27,7 @@ const MAIL_ADRESSE = '';   // z. B. 'rico.mustermann@web.de' – leer = Mail-Imp
 const MAIL_LOESCHEN = true; // verarbeitete weitergeleitete Mails danach in den Gmail-Papierkorb (Original bleibt bei Web.de)
 // ==========================
 
-const VERSION = '1.3';
+const VERSION = '1.4';
 const KATEGORIEN = [
   'Lebensmittel', 'Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Auto', 'Kinder',
   'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Telefon/Internet',
@@ -404,7 +404,7 @@ function grundBeleg_(datum, typ) {
 function verarbeiteDatei_(file, extra) {
   const blob = file.getBlob();
   let mail = null;
-  try { const d = file.getDescription() || ''; if (d.indexOf('MAIL|') === 0) { const t = d.split('|'); mail = { von: t[1] || '', betreff: t.slice(2).join('|') }; } } catch (e) { }
+  try { const d = file.getDescription() || ''; if (d.indexOf('MAIL|') === 0) { const t = d.split('|'); const force = t[t.length - 1] === 'FORCE'; mail = { von: t[1] || '', betreff: t.slice(2, force ? -1 : undefined).join('|'), bewusst: force }; } } catch (e) { }
   const ki = erkennen_(blob, mail);
   const heute = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
   const datum = /^\d{4}-\d{2}-\d{2}$/.test(ki.datum || '') ? ki.datum : heute;
@@ -1059,6 +1059,11 @@ function mailImport_(max) {
   for (const th of threads) {
     if (Date.now() - start > 150000) break;
     let fehler = false;
+    const erzwungen = th.getMessages().some(m => /##|#ablage/i.test(m.getSubject() || ''));
+    if (erzwungen) {
+      try { st.importiert += threadAblegen_(th, inbox); st.geprueft++; }
+      catch (e) { console.error('##-Ablage ' + th.getFirstMessageSubject() + ': ' + e); fehler = true; }
+    } else
     for (const m of th.getMessages()) {
       try {
         const r = mailPruefen_(m, inbox);
@@ -1105,6 +1110,29 @@ function mailPruefen_(m, inbox) {
     const f = inbox.createFile(pdf); f.setDescription(beschreibung); n++;
   }
   return { relevant: true, importiert: n };
+}
+
+/** „##“ im Betreff: ganzen Verlauf ohne Prüfung als ein PDF ablegen, dazu alle Anhänge. */
+function threadAblegen_(th, inbox) {
+  const msgs = th.getMessages();
+  const sauber = x => String(x || '').replace(/##|#ablage/gi, '').replace(/\s+/g, ' ').trim();
+  const betreff = sauber(th.getFirstMessageSubject()) || 'E-Mail-Verlauf';
+  const beschreibung = ('MAIL|' + msgs[0].getFrom().replace(/\|/g, '/') + '|' + betreff + '|FORCE').slice(0, 480);
+  const html = '<html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;font-size:10.5pt}.k{color:#555;font-size:9pt;border-top:2px solid #1c9a5a;padding-top:6px;margin-top:18px}</style></head><body>' +
+    '<h2 style="margin:0 0 4px">' + escHtml_(betreff) + '</h2><p style="color:#777;font-size:9pt">E-Mail-Verlauf · ' + msgs.length + ' Nachricht(en) · abgelegt am ' + new Date().toLocaleString('de-DE') + '</p>' +
+    msgs.map(m => '<div class="k">Von: ' + escHtml_(m.getFrom()) + '<br>An: ' + escHtml_(m.getTo()) + (m.getCc() ? '<br>Cc: ' + escHtml_(m.getCc()) : '') +
+      '<br>Datum: ' + m.getDate().toLocaleString('de-DE') + '<br>Betreff: ' + escHtml_(sauber(m.getSubject())) + '</div>' + (m.getBody() || escHtml_(m.getPlainBody()))).join('') +
+    '</body></html>';
+  const pdf = Utilities.newBlob(html, 'text/html', 'verlauf.html').getAs('application/pdf')
+    .setName('Mail_' + betreff.replace(/[^\wäöüÄÖÜß\- ]+/g, '').slice(0, 60) + '.pdf');
+  let n = 0;
+  const f = inbox.createFile(pdf); f.setDescription(beschreibung); n++;
+  msgs.forEach(m => m.getAttachments({ includeInlineImages: false }).forEach(a => {
+    const t = a.getContentType(), g = a.getSize();
+    if (!(t === 'application/pdf' || (t.indexOf('image/') === 0 && g > 40000)) || g >= 15 * 1024 * 1024) return;
+    const af = inbox.createFile(a.copyBlob().setName(a.getName() || 'Anhang.pdf')); af.setDescription(beschreibung); n++;
+  }));
+  return n;
 }
 
 function escHtml_(s) { return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
@@ -1184,6 +1212,7 @@ function erkennen_(blob, mail) {
     'vorgang.id = id eines bestehenden Vorgangs, wenn das Dokument eindeutig dazugehört (gleicher Absender UND gleiches Thema/Aktenzeichen/Abrechnungsjahr). Sonst leer.',
     'vorgang.neuTitel = nur bei schreiben oder abrechnung ohne passenden Vorgang: kurzer Titel "<Thema> – <Absender>", z. B. "Nebenkostenabrechnung 2025 – Wohnungsgenossenschaft". Sonst leer.',
     mail ? 'Das Dokument kam per E-Mail. Von: ' + mail.von + ' · Betreff: ' + mail.betreff : '',
+    mail && mail.bewusst ? 'Der Nutzer hat diesen E-Mail-Verlauf bewusst zur Ablage geschickt. Ist es keine Rechnung/kein Vertrag/keine Abrechnung, dann belegtyp "schreiben"; kurzfassung fasst den ganzen Verlauf zusammen, richtung nach der letzten Nachricht, datum = Datum der letzten Nachricht.' : '',
     '',
     '- unsicher = true, wenn der Beleg schwer lesbar ist oder wichtige Angaben fehlen; hinweis = kurzer Grund.',
     'Antworte nur mit JSON nach dem Schema.'
