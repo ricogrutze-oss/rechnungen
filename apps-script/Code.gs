@@ -27,7 +27,7 @@ const MAIL_ADRESSE = '';   // z. B. 'rico.mustermann@web.de' – leer = Mail-Imp
 const MAIL_LOESCHEN = true; // verarbeitete weitergeleitete Mails danach in den Gmail-Papierkorb (Original bleibt bei Web.de)
 // ==========================
 
-const VERSION = '1.2';
+const VERSION = '1.3';
 const KATEGORIEN = [
   'Lebensmittel', 'Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Auto', 'Kinder',
   'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Telefon/Internet',
@@ -393,7 +393,7 @@ function grundBeleg_(datum, typ) {
   return {
     id: Utilities.getUuid().replace(/-/g, '').slice(0, 12),
     typ: typ || 'rechnung',
-    belegnr: typ === 'vertrag' ? naechsteVertragsnr_() : naechsteBelegnr_(String(datum).slice(0, 4), typ === 'schreiben' ? 'SV' : 'RE'),
+    belegnr: typ === 'vertrag' ? naechsteVertragsnr_() : naechsteBelegnr_(String(datum).slice(0, 4), typ === 'schreiben' ? 'SV' : typ === 'garantie' ? 'GS' : 'RE'),
     datum: datum, haendler: '', ort: '', summe: 0, waehrung: 'EUR', mwst: [], zahlungsart: '',
     rechnungsnr: '', kategorie: 'Sonstiges', positionen: [], steuer: '', arbeitskosten: 0,
     garantieBis: '', notiz: '', status: 'ok', fileId: '', mime: '', previewId: '',
@@ -409,7 +409,7 @@ function verarbeiteDatei_(file, extra) {
   const heute = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
   const datum = /^\d{4}-\d{2}-\d{2}$/.test(ki.datum || '') ? ki.datum : heute;
 
-  const b = grundBeleg_(datum, ki.belegtyp === 'vertrag' ? 'vertrag' : ki.belegtyp === 'schreiben' ? 'schreiben' : 'rechnung');
+  const b = grundBeleg_(datum, ['vertrag', 'schreiben', 'garantie'].indexOf(ki.belegtyp) >= 0 ? ki.belegtyp : 'rechnung');
   uebernehmeKi_(b, ki);
   b.fileId = file.getId();
   b.mime = file.getMimeType();
@@ -420,6 +420,8 @@ function verarbeiteDatei_(file, extra) {
   ablegen_(file, b);
   if (b.typ === 'rechnung' && (ki.belegtyp === 'vertragsrechnung' || ki.belegtyp === 'abrechnung')) vertragVerknuepfen_(b, ki);
   vorgangZuordnen_(b, ki);
+  if (b.typ === 'garantie') garantieVerknuepfen_(b);
+  else if (b.typ === 'rechnung') offeneGarantienPruefen_(b);
 
   if (extra.preview) {
     try {
@@ -463,7 +465,23 @@ function uebernehmeKi_(b, ki) {
   }
   b.positionen.forEach(p => { if (!p.kategorie) p.kategorie = b.kategorie; });
 
-  b.typ = ki.belegtyp === 'vertrag' ? 'vertrag' : ki.belegtyp === 'schreiben' ? 'schreiben' : 'rechnung';
+  b.typ = ['vertrag', 'schreiben', 'garantie'].indexOf(ki.belegtyp) >= 0 ? ki.belegtyp : 'rechnung';
+  if (b.typ === 'garantie') {
+    const g = ki.garantie || {}, iso = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : '';
+    b.garantie = {
+      produkt: String(g.produkt || '').trim(), hersteller: String(g.hersteller || b.haendler || '').trim(), modell: String(g.modell || '').trim(),
+      seriennr: String(g.seriennr || '').trim(), kaufdatum: iso(g.kaufdatum), garantieMonate: Math.max(0, Math.round(Number(g.garantieMonate) || 0)),
+      bedingungen: String(g.bedingungen || '').trim(), registriert: !!g.registriert
+    };
+    b.garantieBis = iso(g.garantieBis) || (b.garantie.kaufdatum && b.garantie.garantieMonate ? isoPlusMonate_(b.garantie.kaufdatum, b.garantie.garantieMonate) : '');
+    if (b.garantie.kaufdatum) b.datum = b.garantie.kaufdatum;
+    b.summe = 0; b.positionen = []; b.steuer = '';
+    delete b.vertrag; delete b.abrechnung; delete b.schreiben;
+    b.status = ki.unsicher || !b.garantieBis ? 'pruefen' : 'ok';
+    b.hinweis = ki.hinweis || (!b.garantieBis ? 'Garantieende nicht erkennbar – bitte eintragen.' : '');
+    return;
+  }
+  delete b.garantie;
   if (b.typ === 'schreiben') {
     const w = ki.schreiben || {}, iso = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : '';
     b.schreiben = {
@@ -627,6 +645,7 @@ function haendlerKey_(h) {
 function ablegen_(file, b) {
   if (b.typ === 'vertrag') return vertragAblegen_(file, b);
   if (b.typ === 'schreiben') return schreibenAblegen_(file, b);
+  if (b.typ === 'garantie') return garantieAblegen_(file, b);
   const archiv = DriveApp.getFolderById(P.getProperty('ARCHIV_ID'));
   const jahr = unterordner_(archiv, b.datum.slice(0, 4));
   const monat = unterordner_(jahr, b.datum.slice(5, 7));
@@ -662,6 +681,65 @@ function schreibenAblegen_(file, b) {
   file.setName([b.datum, b.belegnr, sauber(w.betreff, 60) || 'Schreiben'].join('_') + '.' + ext);
   file.setDescription('Schreiben ' + b.belegnr + ' · ' + (w.betreff || '') + ' · ' + (w.kurzfassung || '').slice(0, 300));
   if (!istIn_(file, ordner)) file.moveTo(ordner);
+}
+
+/** Garantien/<Hersteller>/GS-JJJJ-00001_<Produkt>_<Seriennr>_bis-JJJJ-MM-TT.pdf */
+function garantieAblegen_(file, b) {
+  const g = b.garantie || {};
+  const root = DriveApp.getFolderById(P.getProperty('ROOT_FOLDER_ID'));
+  const sauber = (x, n) => String(x || '').replace(/[^\wäöüÄÖÜß\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, n || 40);
+  const ordner = unterordner_(unterordner_(root, 'Garantien'), sauber(g.hersteller || b.haendler, 40) || 'Unbekannt');
+  const ext = (file.getName().match(/\.(\w{2,5})$/) || [, mimeExt_(file.getMimeType())])[1];
+  file.setName([b.belegnr, sauber(g.produkt || g.modell, 50) || 'Garantie', sauber(g.seriennr, 30), b.garantieBis ? 'bis-' + b.garantieBis : ''].filter(Boolean).join('_') + '.' + ext);
+  file.setDescription('Garantieschein ' + b.belegnr + ' · ' + [g.hersteller, g.produkt, g.modell].filter(Boolean).join(' ') + (g.seriennr ? ' · SN ' + g.seriennr : '') + ' · bis ' + (b.garantieBis || '?'));
+  if (!istIn_(file, ordner)) file.moveTo(ordner);
+}
+
+function wortTeile_(x) {
+  return String(x || '').toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').split(' ').filter(w => w.length >= 3 && !/^(und|der|die|das|mit|für|von|gmbh|inkl|stück|garantie)$/.test(w));
+}
+
+/** Bewertet, wie gut ein Garantieschein zu einer Rechnung passt (0 = gar nicht). */
+function garantiePasst_(g, gb, r) {
+  if (r.typ !== 'rechnung' || !r.positionen) return 0;
+  const text = (r.haendler + ' ' + r.positionen.map(p => [p.text, p.klartext, (p.suchbegriffe || []).join(' ')].join(' ')).join(' ')).toLowerCase();
+  const modell = wortTeile_(g.modell), produkt = wortTeile_(g.produkt), herst = wortTeile_(g.hersteller);
+  let score = 0;
+  modell.forEach(w => { if (text.indexOf(w) >= 0) score += 3; });
+  produkt.forEach(w => { if (text.indexOf(w) >= 0) score += 1; });
+  herst.forEach(w => { if (text.indexOf(w) >= 0) score += 1; });
+  if (score < 2) return 0;                 // ohne Übereinstimmung im Text keine Zuordnung
+  const kd = g.kaufdatum || gb.datum;
+  if (kd && r.datum) {
+    const tage = Math.abs((new Date(kd) - new Date(r.datum)) / 864e5);
+    if (tage <= 3) score += 3; else if (tage <= 45) score += 1; else if (g.kaufdatum && tage > 120) score -= 4;
+  }
+  return score;
+}
+
+/** Garantieschein → passende Kaufrechnung suchen und deren Garantieende übernehmen. */
+function garantieVerknuepfen_(b) {
+  const kand = alle_().filter(r => r.typ === 'rechnung' && !r.garantieScheinId)
+    .map(r => ({ r: r, s: garantiePasst_(b.garantie || {}, b, r) })).filter(x => x.s >= 3).sort((a, c) => c.s - a.s);
+  if (!kand.length) return;
+  garantieAnRechnung_(b, kand[0].r);
+}
+
+/** Neue Rechnung → gibt es schon einen Garantieschein ohne Rechnung, der dazu passt? */
+function offeneGarantienPruefen_(r) {
+  const offen = alle_().filter(b => b.typ === 'garantie' && !b.rechnungId)
+    .map(b => ({ b: b, s: garantiePasst_(b.garantie || {}, b, r) })).filter(x => x.s >= 3).sort((a, c) => c.s - a.s);
+  if (offen.length) garantieAnRechnung_(offen[0].b, r);
+}
+
+function garantieAnRechnung_(gs, r) {
+  gs.rechnungId = r.id;
+  r.garantieScheinId = gs.id;
+  if (gs.garantieBis && (!r.garantieBis || gs.garantieBis > r.garantieBis)) {
+    r.garantieBis = gs.garantieBis;
+    r.hinweis = (r.hinweis ? r.hinweis + ' ' : '') + 'Garantie bis ' + datumDE_(gs.garantieBis) + ' laut Garantieschein ' + gs.belegnr + '.';
+  }
+  speichern_(r); speichern_(gs);
 }
 
 /** Gleicher Händler, gleiches Datum, gleicher Betrag → vermutlich doppelt (z. B. per Mail und als Foto). */
@@ -711,7 +789,8 @@ function upload_(req) {
 function aktualisieren_(neu, lernen) {
   const alt = finde_(neu && neu.id);
   if (!alt) throw new Error('Beleg nicht gefunden');
-  const felder = ['datum', 'haendler', 'ort', 'summe', 'kategorie', 'steuer', 'arbeitskosten', 'garantieBis', 'notiz', 'positionen', 'rechnungsnr', 'zahlungsart', 'favorit', 'typ', 'vertrag', 'vertragId', 'schreiben', 'vorgangId'];
+  const felder = ['datum', 'haendler', 'ort', 'summe', 'kategorie', 'steuer', 'arbeitskosten', 'garantieBis', 'notiz', 'positionen', 'rechnungsnr', 'zahlungsart', 'favorit', 'typ', 'vertrag', 'vertragId', 'schreiben', 'vorgangId', 'garantie', 'rechnungId'];
+  const rechnungAlt = alt.rechnungId;
   const datumAlt = alt.datum, haendlerAlt = alt.haendler, summeAlt = alt.summe, typAlt = alt.typ, vAlt = JSON.stringify(alt.vertrag || {});
   if (neu.typ === 'vertrag' && !neu.vertrag && !alt.vertrag) neu.vertrag = vertragAusKi_({}, alt);
   felder.forEach(f => { if (neu[f] !== undefined) alt[f] = neu[f]; });
@@ -729,6 +808,13 @@ function aktualisieren_(neu, lernen) {
     const vg = vorgangSpeichern_({ titel: String(neu.neuerVorgang).slice(0, 120), absender: alt.haendler, vertragId: alt.vertragId || '' });
     alt.vorgangId = vg.id;
   }
+  if (alt.typ === 'garantie') {
+    if (!alt.garantie) alt.garantie = { produkt: '', hersteller: alt.haendler, modell: '', seriennr: '', kaufdatum: alt.datum, garantieMonate: 0, bedingungen: '' };
+    alt.summe = 0;
+    if (typAlt !== 'garantie' && !/^GS-/.test(alt.belegnr || '')) alt.belegnr = naechsteBelegnr_(String(alt.datum).slice(0, 4), 'GS');
+    if (rechnungAlt && rechnungAlt !== alt.rechnungId) { const o = finde_(rechnungAlt); if (o && o.garantieScheinId === alt.id) { delete o.garantieScheinId; o.garantieBis = garantieBis_(o); speichern_(o); } }
+    if (alt.rechnungId) { const r = finde_(alt.rechnungId); if (r) { speichern_(alt); garantieAnRechnung_(alt, r); } }
+  }
   if (alt.typ === 'schreiben') {
     if (!alt.schreiben) alt.schreiben = { betreff: alt.haendler, kurzfassung: '', aktenzeichen: '', frist: '', fristArt: '', betrag: 0, richtung: 'eingang', erledigt: false };
     alt.summe = rund_(Number(alt.schreiben.betrag) || 0);
@@ -741,7 +827,7 @@ function aktualisieren_(neu, lernen) {
     if (typAlt !== 'vertrag' && /^RE-/.test(alt.belegnr || '')) alt.belegnr = naechsteVertragsnr_();
   }
   if (alt.vorgangId) vorgangBeruehrt_(alt.vorgangId);
-  if (alt.fileId && (datumAlt !== alt.datum || haendlerAlt !== alt.haendler || summeAlt !== alt.summe || typAlt !== alt.typ || JSON.stringify(alt.vertrag || {}) !== vAlt || alt.typ === 'schreiben')) {
+  if (alt.fileId && (datumAlt !== alt.datum || haendlerAlt !== alt.haendler || summeAlt !== alt.summe || typAlt !== alt.typ || JSON.stringify(alt.vertrag || {}) !== vAlt || alt.typ === 'schreiben' || alt.typ === 'garantie')) {
     try { ablegen_(DriveApp.getFileById(alt.fileId), alt); } catch (e) { console.warn(e); }
   }
   speichern_(alt);
@@ -759,6 +845,8 @@ function neuErkennen_(id) {
   Object.keys(behalten).forEach(k => { b[k] = behalten[k]; });
   if (b.typ === 'vertrag' && !/^VT-/.test(b.belegnr)) b.belegnr = naechsteVertragsnr_();
   if (b.typ === 'schreiben' && !/^SV-/.test(b.belegnr)) b.belegnr = naechsteBelegnr_(String(b.datum).slice(0, 4), 'SV');
+  if (b.typ === 'garantie' && !/^GS-/.test(b.belegnr)) b.belegnr = naechsteBelegnr_(String(b.datum).slice(0, 4), 'GS');
+  if (b.typ === 'garantie' && !b.rechnungId) { ablegen_(file, b); speichern_(b); garantieVerknuepfen_(b); return finde_(b.id); }
   if (!b.vorgangId) vorgangZuordnen_(b, ki);
   delete b.fehler;
   if (b.typ === 'rechnung' && (ki.belegtyp === 'vertragsrechnung' || ki.belegtyp === 'abrechnung') && !b.vertragId) { ablegen_(file, b); vertragVerknuepfen_(b, ki); return finde_(b.id); }
@@ -776,6 +864,8 @@ function loeschen_(id) {
   }
   let r = zeile_(d.sh, id); if (r > 0) d.sh.deleteRow(r);
   r = zeile_(d.th, id); if (r > 0) d.th.deleteRow(r);
+  if (b && b.typ === 'garantie' && b.rechnungId) { const r = finde_(b.rechnungId); if (r) { delete r.garantieScheinId; r.garantieBis = garantieBis_(r); speichern_(r); } }
+  if (b && b.typ === 'rechnung' && b.garantieScheinId) { const g = finde_(b.garantieScheinId); if (g) { delete g.rechnungId; speichern_(g); } }
   if (b && b.typ === 'vertrag') alle_().filter(x => x.vertragId === id).forEach(x => { delete x.vertragId; speichern_(x); });
 }
 
@@ -792,16 +882,17 @@ function garantieErinnerung() {
   const fmt = d => Utilities.formatDate(d, 'Europe/Berlin', 'yyyy-MM-dd');
   const liste = [];
   alle_().forEach(b => {
-    if (!b.garantieBis || b.garantieMail) return;
+    if (!b.garantieBis || b.garantieMail === b.garantieBis) return;
+    if (b.typ === 'garantie' && b.rechnungId) return;        // läuft über die verknüpfte Rechnung
     if (b.garantieBis >= fmt(heute) && b.garantieBis <= fmt(grenze)) {
       liste.push(b);
-      b.garantieMail = fmt(heute);
+      b.garantieMail = b.garantieBis;
       speichern_(b);
     }
   });
   if (!liste.length) return;
-  const zeilen = liste.map(b => '• ' + b.haendler + ' (' + b.datum + ', ' + b.summe.toFixed(2).replace('.', ',') + ' €): ' +
-    b.positionen.filter(p => p.garantieMonate).map(p => p.klartext || p.text).join(', ') + ' – endet am ' + b.garantieBis +
+  const zeilen = liste.map(b => '• ' + (b.typ === 'garantie' ? 'Garantieschein ' + [b.garantie.hersteller, b.garantie.produkt, b.garantie.modell].filter(Boolean).join(' ') + (b.garantie.seriennr ? ' (SN ' + b.garantie.seriennr + ')' : '') :
+    b.haendler + ' (' + b.datum + ', ' + b.summe.toFixed(2).replace('.', ',') + ' €): ' + b.positionen.filter(p => p.garantieMonate).map(p => p.klartext || p.text).join(', ')) + ' – endet am ' + datumDE_(b.garantieBis) +
     (b.fileId ? '\n  Beleg: https://drive.google.com/file/d/' + b.fileId + '/view' : ''));
   MailApp.sendEmail(Session.getEffectiveUser().getEmail(),
     'Belege: ' + liste.length + ' Garantie(n) laufen in den nächsten 30 Tagen ab',
@@ -1070,11 +1161,12 @@ function erkennen_(blob, mail) {
     '- steuer: "35a" bei Handwerkerleistungen/haushaltsnahen Dienstleistungen mit ausgewiesenen Arbeitskosten (dann arbeitskosten = Lohnanteil brutto), "arbeitsmittel" bei eindeutig beruflichen Arbeitsmitteln, "studium" bei Fachliteratur/Studienbedarf, sonst "".',
     '  Bei Nebenkosten-/Betriebskostenabrechnungen: haushaltsnahe Dienstleistungen und Handwerkerleistungen (Hausmeister, Treppenhausreinigung, Gartenpflege, Winterdienst, Schornsteinfeger, Wartung) → steuer "35a", arbeitskosten = dein Anteil an diesen Kosten (oft als §35a-Bescheinigung ausgewiesen).',
     '',
-    'BELEGTYP – belegtyp ist genau einer von (Reihenfolge der Prüfung: abrechnung, vertrag, vertragsrechnung, rechnung, schreiben):',
+    'BELEGTYP – belegtyp ist genau einer von (Reihenfolge der Prüfung: abrechnung, vertrag, vertragsrechnung, garantie, rechnung, schreiben):',
     '- "rechnung": normaler Kauf, Kassenbon, Handwerkerrechnung, Online-Bestellung.',
     '- "vertrag": Vertragsdokument, Auftragsbestätigung, Versicherungsschein/Police, Vertragszusammenfassung, Tarif-/Preisblatt, Beitragsrechnung mit Vertragsbeginn. Dann vertrag ausfüllen.',
     '- "vertragsrechnung": regelmäßige Rechnung zu einem laufenden Vertrag (Handy-/Internetrechnung, Strom-/Gasabschlag, Versicherungsbeitrag, Abo). summe = Rechnungsbetrag; vertrag mit den erkennbaren Vertragsdaten ausfüllen (vertragsnr, kundennr, art, tarif, beitrag, Mindestlaufzeit-Ende falls angegeben).',
     '- "schreiben": Brief/Schreiben ohne eigentliche Rechnung: Hausverwaltung/Vermieter, Behörde, Finanzamt-Bescheid, Versicherung (Schadenfall), Bank, Mahnung, Kündigungsbestätigung, Widerspruch, eigene Briefe. Dann schreiben ausfüllen: betreff (kurz, sachlich), kurzfassung (1–2 Sätze: worum geht es, was wird verlangt), aktenzeichen/Zeichen falls vorhanden, frist (JJJJ-MM-TT, z. B. Zahlungsziel, Widerspruchsfrist, Rückmeldefrist), fristArt (z. B. "Zahlung", "Widerspruch", "Rückmeldung"), betrag (geforderter Betrag oder 0), richtung ("eingang" an den Nutzer, "ausgang" vom Nutzer). haendler = Absender (bei richtung ausgang: Empfänger). summe = betrag. positionen = [].',
+    '- "garantie": Garantieschein, Garantiekarte, Garantiezertifikat, Herstellergarantie-Bestätigung oder Registrierungsbestätigung OHNE Rechnungsbetrag. Dann garantie ausfüllen: produkt (allgemeiner Begriff, z. B. "Waschmaschine"), hersteller, modell, seriennr, kaufdatum, garantieMonate, garantieBis (JJJJ-MM-TT, falls angegeben), bedingungen (1 Satz, z. B. "5 Jahre nur nach Registrierung"), registriert. haendler = Hersteller oder ausstellender Händler. summe = 0, positionen = [].',
     '- "abrechnung": Jahres-/Schlussabrechnung (Nebenkosten-/Betriebskostenabrechnung, Strom-/Gas-/Wasser-/Heizkostenabrechnung). summe = Nachzahlung als positive Zahl bzw. Guthaben als NEGATIVE Zahl. abrechnung ausfüllen; vertrag.vertragsnr/kundennr/art soweit erkennbar (bei Nebenkosten art "Miete").',
     '',
     'VERTRAG (bei vertrag/vertragsrechnung/abrechnung):',
@@ -1116,7 +1208,11 @@ function erkennen_(blob, mail) {
       },
       steuer: { type: 'STRING', enum: STEUER }, arbeitskosten: { type: 'NUMBER' },
       unsicher: { type: 'BOOLEAN' }, hinweis: { type: 'STRING' },
-      belegtyp: { type: 'STRING', enum: ['rechnung', 'vertrag', 'vertragsrechnung', 'abrechnung', 'schreiben'] },
+      belegtyp: { type: 'STRING', enum: ['rechnung', 'vertrag', 'vertragsrechnung', 'abrechnung', 'schreiben', 'garantie'] },
+      garantie: { type: 'OBJECT', properties: {
+        produkt: { type: 'STRING' }, hersteller: { type: 'STRING' }, modell: { type: 'STRING' }, seriennr: { type: 'STRING' },
+        kaufdatum: { type: 'STRING' }, garantieMonate: { type: 'INTEGER' }, garantieBis: { type: 'STRING' }, bedingungen: { type: 'STRING' }, registriert: { type: 'BOOLEAN' }
+      } },
       schreiben: { type: 'OBJECT', properties: {
         betreff: { type: 'STRING' }, kurzfassung: { type: 'STRING' }, aktenzeichen: { type: 'STRING' }, frist: { type: 'STRING' },
         fristArt: { type: 'STRING' }, betrag: { type: 'NUMBER' }, richtung: { type: 'STRING', enum: ['eingang', 'ausgang'] }

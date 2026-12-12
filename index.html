@@ -428,7 +428,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v1.2';
+const APP_VER = 'v1.3';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -612,7 +612,8 @@ function vertragStatus(b) {
 }
 const istVertrag = b => b.typ === 'vertrag';
 const istSchreiben = b => b.typ === 'schreiben';
-const istAusgabe = b => b.typ !== 'vertrag' && b.typ !== 'schreiben' && b.status !== 'fehler';
+const istGarantie = b => b.typ === 'garantie';
+const istAusgabe = b => b.typ !== 'vertrag' && b.typ !== 'schreiben' && b.typ !== 'garantie' && b.status !== 'fehler';
 const vorgangVon = b => b && b.vorgangId ? (DATA.vorgaenge || []).find(v => v.id === b.vorgangId) : null;
 function fristInfo(b) {
   const w = b.schreiben || {};
@@ -622,7 +623,7 @@ function fristInfo(b) {
   return { tage: d, cls: d < 0 ? '' : d <= 7 ? 'r' : 'w', txt: (w.fristArt || 'Frist') + (d < 0 ? ' abgelaufen ' : ' bis ') + dDE(w.frist) };
 }
 const proMonat = v => { const i = Number(v.intervallMonate); return i > 0 ? (Number(v.beitrag) || 0) / i : 0; };
-function belegEmoji(b) { return istVertrag(b) ? (VART[(b.vertrag || {}).art] || '📄') : istSchreiben(b) ? ((b.schreiben || {}).richtung === 'ausgang' ? '📤' : '✉️') : (KAT[b.kategorie] || '📦'); }
+function belegEmoji(b) { return istGarantie(b) ? '🛡️' : istVertrag(b) ? (VART[(b.vertrag || {}).art] || '📄') : istSchreiben(b) ? ((b.schreiben || {}).richtung === 'ausgang' ? '📤' : '✉️') : (KAT[b.kategorie] || '📦'); }
 
 function relDatum(s) {
   if (!s) return '';
@@ -677,6 +678,7 @@ function setThumbs(ids) {
 function renderStories() {
   const cnt = {}; let pr = 0, gar = 0, vt = 0, vtBald = 0, post = 0, postFrist = 0;
   DATA.belege.forEach(b => {
+    if (istGarantie(b)) { const g = garStatus(b); if (g && g.cls === 'r' && !b.rechnungId) gar++; if (b.status !== 'ok') pr++; return; }
     if (istSchreiben(b)) { post++; const f = fristInfo(b); if (f && f.cls === 'r') postFrist++; if (b.status !== 'ok') pr++; return; }
     if (istVertrag(b)) { vt++; const s = vertragStatus(b); if (s.cls === 'r') vtBald++; if (b.status !== 'ok') pr++; return; }
     cnt[b.kategorie] = (cnt[b.kategorie] || 0) + 1;
@@ -712,6 +714,7 @@ function feedListe() {
 function cardHtml(b) {
   if (istVertrag(b)) return vertragCard(b);
   if (istSchreiben(b)) return schreibenCard(b);
+  if (istGarantie(b)) return garantieCard(b);
   const e = KAT[b.kategorie] || '📦';
   const ab = b.abrechnung;
   const vtr = b.vertragId ? DATA.belege.find(x => x.id === b.vertragId) : null;
@@ -757,6 +760,21 @@ function vertragCard(b) {
     '<div class="cap"><b>' + esc(b.haendler || '') + '</b> ' + esc([v.tarif, v.vertragsnr ? 'Nr. ' + v.vertragsnr : ''].filter(Boolean).join(' · ')) + '</div>' +
     (rech ? '<div class="more" data-open="' + b.id + '">' + rech + ' Rechnung' + (rech > 1 ? 'en' : '') + ' zu diesem Vertrag</div>' : '') +
     '<div class="dt">' + (v.beginn ? 'Seit ' + esc(relDatum(v.beginn)) + ' · ' : '') + esc(b.belegnr || '') + '</div></div></article>';
+}
+
+function garantieCard(b) {
+  const g = b.garantie || {}, st = garStatus(b), r = b.rechnungId ? DATA.belege.find(x => x.id === b.rechnungId) : null;
+  return '<article class="card" data-id="' + b.id + '">' +
+    '<div class="cHd"><div class="av' + (b.status !== 'ok' || (st && st.cls === 'r') ? ' pr' : '') + '"><span>🛡️</span></div>' +
+    '<div class="nm"><b>' + esc(g.hersteller || b.haendler || 'Garantie') + '</b><small>Garantieschein' + (g.seriennr ? ' · SN ' + esc(g.seriennr) : '') + '</small></div>' +
+    '<button class="igBtn" data-open="' + b.id + '" title="Details"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>' +
+    '<div class="cImg" data-open="' + b.id + '" data-th="' + b.id + '"><div class="tile"><div class="em">🛡️</div><div class="am" style="font-size:24px;line-height:1.25">' + esc(g.produkt || g.modell || 'Garantie') + '</div><div class="hd">' + (b.garantieBis ? 'bis ' + dDE(b.garantieBis) : 'Ende unbekannt') + '</div></div></div>' +
+    '<div class="cAct"><button class="igBtn' + (b.favorit ? ' on' : '') + '" data-fav="' + b.id + '" title="Favorit">' + herz(b.favorit) + '</button>' +
+    (b.fileId ? '<button class="igBtn" data-orig="' + b.id + '" title="Original in Drive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>' : '') +
+    '<span class="sp"></span>' + (b.status === 'pruefen' ? '<span class="badge w">prüfen</span>' : '') + (st ? '<span class="badge ' + st.cls + '">🛡 ' + esc(st.txt) + '</span>' : '') + '</div>' +
+    '<div class="cTx"><div class="cap"><b>' + esc([g.produkt, g.modell].filter(Boolean).join(' · ')) + '</b>' + (g.bedingungen ? ' ' + esc(g.bedingungen) : '') + '</div>' +
+    (r ? '<div class="more" data-open="' + r.id + '">🧾 Rechnung: ' + esc(r.haendler) + ' · ' + eur(r.summe) + ' · ' + dDE(r.datum) + '</div>' : '<div class="more" data-open="' + b.id + '">Noch keiner Rechnung zugeordnet</div>') +
+    '<div class="dt">' + (g.kaufdatum ? 'Gekauft ' + esc(relDatum(g.kaufdatum)) + ' · ' : '') + esc(b.belegnr || '') + '</div></div></article>';
 }
 
 function schreibenCard(b) {
@@ -840,6 +858,7 @@ function suche() {
     const vv = b.vertrag || {}, ab = b.abrechnung || {};
     const kopf = norm([b.haendler, b.ort, b.belegnr, b.rechnungsnr, b.kategorie, b.notiz, String(b.summe).replace('.', ','), String(b.summe), dDE(b.datum),
       istVertrag(b) ? 'vertrag ' + [vv.art, vv.tarif, vv.vertragsnr, vv.kundennr].join(' ') : '',
+      istGarantie(b) ? 'garantie garantieschein ' + [b.garantie.produkt, b.garantie.hersteller, b.garantie.modell, b.garantie.seriennr].join(' ') : '',
       istSchreiben(b) ? 'schreiben brief post ' + [b.schreiben.betreff, b.schreiben.kurzfassung, b.schreiben.aktenzeichen, b.schreiben.fristArt].join(' ') : '',
       vorgangVon(b) ? vorgangVon(b).titel : '', b.abrechnung ? 'abrechnung jahresabrechnung ' + (ab.art || '') + ' nebenkosten' : ''].join(' '));
     let best = null, bestS = 0;
@@ -948,7 +967,7 @@ function renderDash() {
 
   // Garantie
   const t = isoHeute(), in90 = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
-  const aktiv = DATA.belege.filter(b => b.garantieBis && b.garantieBis >= t);
+  const aktiv = DATA.belege.filter(b => b.garantieBis && b.garantieBis >= t && !(istGarantie(b) && b.rechnungId));
   const bald = aktiv.filter(b => b.garantieBis <= in90).sort((a, b) => a.garantieBis.localeCompare(b.garantieBis));
   $('#dGar').innerHTML = '<div class="igMut" style="margin-bottom:4px">' + aktiv.length + ' Belege mit laufender Gewährleistung · Warenwert ' + eur0(aktiv.reduce((s, b) => s + (Number(b.summe) || 0), 0)) + '</div>' +
     (bald.length ? bald.map(b => '<div class="lrow" data-open="' + b.id + '"><span>🛡 ' + esc((b.positionen || []).filter(p => p.garantieMonate).map(p => p.klartext || p.text).join(', ') || b.haendler) + ' <small>· ' + esc(b.haendler) + '</small></span><b>' + dDE(b.garantieBis) + '</b></div>').join('')
@@ -1033,7 +1052,7 @@ function journalListe() {
   const y = $('#jJahr').value, m = $('#jMon').value, k = $('#jKat').value, st = $('#jSt').value;
   const [f, dir] = S.jSort;
   return DATA.belege.filter(b => {
-    if (istVertrag(b) || istSchreiben(b)) return false;
+    if (istVertrag(b) || istSchreiben(b) || istGarantie(b)) return false;
     if (y && !(b.datum || '').startsWith(y)) return false;
     if (m && (b.datum || '').slice(5, 7) !== m) return false;
     if (k && b.kategorie !== k) return false;
@@ -1225,6 +1244,16 @@ function renderDetail() {
       }
       h += '<div class="btns"><button class="igPri" data-act="edit">Bearbeiten</button>' + (b.fileId ? '<button class="igSecBtn" data-orig="' + b.id + '">Vertrag öffnen</button>' : '') + '</div>';
       h += '<div class="btns">' + (st.aktiv && !v.gekuendigtZum ? '<button class="igSecBtn" data-act="kuend">Als gekündigt markieren</button>' : '') + (b.fileId ? '<button class="igSecBtn" data-act="re">Neu erkennen</button>' : '') + '<button class="igSecBtn danger" data-act="del">Löschen</button></div>';
+    } else if (istGarantie(b)) {
+      const g = b.garantie || {}, st = garStatus(b), r = b.rechnungId ? DATA.belege.find(x => x.id === b.rechnungId) : null;
+      h += '<div class="igRow hi"><span>Garantie bis</span><b>' + (b.garantieBis ? dDE(b.garantieBis) : 'unbekannt') + '</b></div>';
+      h += row('Status', st ? '<span class="' + (st.cls === 'r' ? 'up' : '') + '">' + esc(st.txt) + '</span>' : '') +
+        row('Produkt', esc(g.produkt)) + row('Hersteller', esc(g.hersteller)) + row('Modell', esc(g.modell)) + row('Seriennummer', esc(g.seriennr)) +
+        row('Kaufdatum', dDE(g.kaufdatum)) + row('Garantiedauer', g.garantieMonate ? g.garantieMonate + ' Monate' : '') + row('Bedingungen', esc(g.bedingungen)) +
+        row('Kaufrechnung', r ? '<a href="#" data-open="' + r.id + '" style="color:var(--tb-blue)">🧾 ' + esc(r.haendler) + ' · ' + eur(r.summe) + ' · ' + dDE(r.datum) + '</a>' : 'noch nicht zugeordnet') +
+        row('Belegnummer', esc(b.belegnr)) + row('Notiz', esc(b.notiz));
+      h += '<div class="btns"><button class="igPri" data-act="edit">Bearbeiten</button>' + (b.fileId ? '<button class="igSecBtn" data-orig="' + b.id + '">Original öffnen</button>' : '') + '</div>';
+      h += '<div class="btns"><button class="igSecBtn" data-act="re">Neu erkennen</button><button class="igSecBtn danger" data-act="del">Löschen</button></div>';
     } else if (istSchreiben(b)) {
       const w = b.schreiben || {}, f = fristInfo(b);
       h += '<div class="igRow hi"><span>' + (w.richtung === 'ausgang' ? 'Dein Schreiben an' : 'Schreiben von') + '</span><b>' + esc(b.haendler) + '</b></div>';
@@ -1241,6 +1270,8 @@ function renderDetail() {
       h += '<div class="igRow hi"><span>' + (ab ? (b.summe < 0 ? 'Guthaben' : 'Nachzahlung') : 'Gesamtbetrag') + '</span><b>' + eur(ab ? Math.abs(b.summe) : b.summe) + '</b></div>';
       if (ab) h += row('Abrechnung', esc(ab.art)) + row('Zeitraum', ab.zeitraumVon ? dDE(ab.zeitraumVon) + ' – ' + dDE(ab.zeitraumBis) : '') + row('Gesamtkosten (Anteil)', ab.gesamtkosten ? eur(ab.gesamtkosten) : '') +
         row('Vorauszahlungen', ab.vorauszahlungen ? eur(ab.vorauszahlungen) : '') + row('Neuer Abschlag', ab.neuerAbschlag ? eur(ab.neuerAbschlag) + (ab.abschlagAb ? ' ab ' + dDE(ab.abschlagAb) : '') : '');
+      const gsc = b.garantieScheinId ? DATA.belege.find(x => x.id === b.garantieScheinId) : null;
+      h += row('Garantieschein', gsc ? '<a href="#" data-open="' + gsc.id + '" style="color:var(--tb-blue)">🛡️ ' + esc(gsc.belegnr) + (gsc.garantieBis ? ' · bis ' + dDE(gsc.garantieBis) : '') + '</a>' : '');
       h += row('Vertrag', vtr ? '<a href="#" data-open="' + vtr.id + '" style="color:var(--tb-blue)">' + (VART[(vtr.vertrag || {}).art] || '📄') + ' ' + esc(vtr.haendler) + ' · ' + esc(vtr.belegnr) + '</a>' : '');
       h += row('Belegnummer', esc(b.belegnr)) + row('Datum', dDE(b.datum)) + row('Händler', esc([b.haendler, b.ort].filter(Boolean).join(', '))) +
         row('Kategorie', (KAT[b.kategorie] || '') + ' ' + esc(b.kategorie)) +
@@ -1260,10 +1291,21 @@ function renderDetail() {
     const fld = (l, id, val, t, extra) => '<label class="igFld' + (extra || '') + '">' + l + '<input id="' + id + '" type="' + (t || 'text') + '" value="' + esc(val == null ? '' : val) + '"' + (t === 'number' ? ' step="0.01" inputmode="decimal"' : '') + '></label>';
     const sel = (l, id, opts, val) => '<label class="igFld">' + l + '<select id="' + id + '">' + opts.map(o => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></label>';
     const vgOpts = [['', '– kein Vorgang –']].concat((DATA.vorgaenge || []).slice().sort((a, c) => String(c.geaendert || '').localeCompare(String(a.geaendert || ''))).map(o => [o.id, '📁 ' + o.titel + (o.status === 'erledigt' ? ' (erledigt)' : '')]), [['__neu', '+ Neuer Vorgang …']]);
-    h += '<div class="igGrid">' + sel('Belegart', 'eTyp', [['rechnung', 'Rechnung / Beleg'], ['vertrag', 'Vertrag'], ['schreiben', 'Schreiben / Brief']], b.typ || 'rechnung') +
+    h += '<div class="igGrid">' + sel('Belegart', 'eTyp', [['rechnung', 'Rechnung / Beleg'], ['vertrag', 'Vertrag'], ['schreiben', 'Schreiben / Brief'], ['garantie', 'Garantieschein']], b.typ || 'rechnung') +
       sel('Vorgang', 'eVg', vgOpts, b.vorgangId || '') +
       fld(vt ? 'Abschluss-/Belegdatum' : 'Datum', 'eDat', b.datum, 'date') + fld('Händler / Anbieter', 'eHae', b.haendler) + fld('Ort', 'eOrt', b.ort) + '</div>';
-    if (istSchreiben(b)) {
+    if (istGarantie(b)) {
+      const g = b.garantie || {};
+      const rOpts = [['', '– keiner –']].concat(DATA.belege.filter(r => r.typ !== 'vertrag' && r.typ !== 'schreiben' && r.typ !== 'garantie')
+        .sort((a, c) => Math.abs(new Date(a.datum) - new Date(g.kaufdatum || b.datum)) - Math.abs(new Date(c.datum) - new Date(g.kaufdatum || b.datum))).slice(0, 80)
+        .map(r => [r.id, dDE(r.datum) + ' · ' + r.haendler + ' · ' + eur(r.summe)]));
+      h += '<div class="igH2" style="margin-top:12px">Garantie</div><div class="igGrid">' +
+        fld('Produkt', 'gPr', g.produkt) + fld('Hersteller', 'gHe', g.hersteller) + fld('Modell', 'gMo', g.modell) + fld('Seriennummer', 'gSn', g.seriennr) +
+        fld('Kaufdatum', 'gKd', g.kaufdatum, 'date') + fld('Garantie (Monate)', 'gMon', g.garantieMonate || '', 'number') + fld('Garantie bis', 'gBis', b.garantieBis, 'date') +
+        sel('Kaufrechnung', 'gRe', rOpts, b.rechnungId || '') +
+        '<label class="igFld full">Bedingungen<input id="gBe" value="' + esc(g.bedingungen || '') + '"></label>' +
+        '<label class="igFld full">Notiz<textarea id="eNot" rows="2">' + esc(b.notiz) + '</textarea></label></div>';
+    } else if (istSchreiben(b)) {
       const w = b.schreiben || {};
       h += '<div class="igH2" style="margin-top:12px">Schreiben</div><div class="igGrid">' +
         sel('Richtung', 'wRi', [['eingang', 'an mich (Eingang)'], ['ausgang', 'von mir (Ausgang)']], w.richtung || 'eingang') + fld('Aktenzeichen', 'wAz', w.aktenzeichen) +
@@ -1301,6 +1343,7 @@ function renderDetail() {
   const typSel = $('#eTyp');
   if (typSel) typSel.onchange = () => {   // Belegart umschalten → Formular neu aufbauen
     DET = Object.assign({}, DET, { typ: typSel.value });
+    if (typSel.value === 'garantie' && !DET.garantie) DET.garantie = { produkt: '', hersteller: DET.haendler, modell: '', seriennr: '', kaufdatum: DET.datum, garantieMonate: 24, bedingungen: '' };
     if (typSel.value === 'schreiben' && !DET.schreiben) DET.schreiben = { betreff: '', kurzfassung: '', aktenzeichen: '', frist: '', fristArt: '', betrag: 0, richtung: 'eingang', erledigt: false };
     if (typSel.value === 'vertrag' && !DET.vertrag) DET.vertrag = { art: 'Sonstiger Vertrag', beitrag: DET.summe, intervallMonate: 1, kuendigungsfristTage: 30, verlaengerungMonate: 0, erinnerung: true, beginn: DET.datum };
     renderDetail(); ladeVorschau(DET);
@@ -1325,7 +1368,13 @@ async function detAktion(a) {
     const vgSel = v('eVg');
     if (vgSel === '__neu') { const t = prompt('Titel des neuen Vorgangs:', (typ === 'schreiben' ? v('wBe') : neu.haendler) + ' – ' + neu.haendler); if (!t) return; neu.neuerVorgang = t.trim(); neu.vorgangId = ''; }
     else neu.vorgangId = vgSel;
-    if (typ === 'schreiben') {
+    if (typ === 'garantie') {
+      neu.garantie = Object.assign({}, b.garantie || {}, { produkt: v('gPr').trim(), hersteller: v('gHe').trim(), modell: v('gMo').trim(), seriennr: v('gSn').trim(),
+        kaufdatum: v('gKd'), garantieMonate: Math.round(zahl(v('gMon'))), bedingungen: v('gBe').trim() });
+      neu.garantieBis = v('gBis') || (neu.garantie.kaufdatum && neu.garantie.garantieMonate ? isoMonate(neu.garantie.kaufdatum, neu.garantie.garantieMonate) : '');
+      neu.rechnungId = v('gRe'); neu.summe = 0;
+      await speichereBeleg(neu, false); sync(true);
+    } else if (typ === 'schreiben') {
       neu.schreiben = Object.assign({}, b.schreiben || {}, { richtung: v('wRi'), aktenzeichen: v('wAz').trim(), betreff: v('wBe').trim(), kurzfassung: v('wKu').trim(),
         frist: v('wFr'), fristArt: v('wFa').trim(), betrag: zahl(v('wBt')), erledigt: $('#wOk').checked });
       neu.summe = neu.schreiben.betrag;
