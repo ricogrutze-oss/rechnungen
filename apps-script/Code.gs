@@ -23,11 +23,19 @@ const ORDNER_LINK = '';   // Link zu deinem Drive-Ordner, z. B. https://drive.go
 const GEMINI_KEY  = '';   // API-Schlüssel von https://aistudio.google.com/apikey
 // ==========================
 
-const VERSION = '1.0';
+const VERSION = '1.1';
 const KATEGORIEN = [
   'Lebensmittel', 'Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Auto', 'Kinder',
-  'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Sonstiges'
+  'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Telefon/Internet',
+  'Versicherungen', 'Sonstiges'
 ];
+// Vertragsarten und in welche Ausgaben-Kategorie ihre Rechnungen fallen
+const VERTRAGSARTEN = {
+  'Handy': 'Telefon/Internet', 'Internet/Festnetz': 'Telefon/Internet', 'Strom': 'Wohnen/Energie',
+  'Gas': 'Wohnen/Energie', 'Wärme/Wasser': 'Wohnen/Energie', 'Miete': 'Wohnen/Energie',
+  'Versicherung': 'Versicherungen', 'Streaming/Abo': 'Freizeit', 'Fitness/Verein': 'Freizeit',
+  'Kredit/Leasing': 'Sonstiges', 'Sonstiger Vertrag': 'Sonstiges'
+};
 const STEUER = ['', '35a', 'arbeitsmittel', 'studium'];
 const MIME_OK = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const MAX_PRO_LAUF = 15;
@@ -159,6 +167,7 @@ function config_() {
   return {
     version: VERSION,
     kategorien: KATEGORIEN,
+    vertragsarten: Object.keys(VERTRAGSARTEN),
     modell: P.getProperty('MODEL_AUTO') || P.getProperty('GEMINI_MODEL') || '',
     regeln: regeln_(),
     eingang: P.getProperty('INBOX_ID') ? 'https://drive.google.com/drive/folders/' + P.getProperty('INBOX_ID') : '',
@@ -263,6 +272,16 @@ function ohneThumb_(b) {
   return c;
 }
 
+function naechsteVertragsnr_() {
+  const lock = LockService.getUserLock();
+  lock.waitLock(20000);
+  try {
+    const n = Number(P.getProperty('CNT_VT') || 0) + 1;
+    P.setProperty('CNT_VT', String(n));
+    return 'VT-' + ('000' + n).slice(-4);
+  } finally { lock.releaseLock(); }
+}
+
 function naechsteBelegnr_(jahr) {
   const lock = LockService.getUserLock();   // eigene Sperre, unabhängig vom Verarbeitungslauf
   lock.waitLock(20000);
@@ -340,10 +359,11 @@ function fehlerBeleg_(file, err) {
   speichern_(b);
 }
 
-function grundBeleg_(datum) {
+function grundBeleg_(datum, typ) {
   return {
     id: Utilities.getUuid().replace(/-/g, '').slice(0, 12),
-    belegnr: naechsteBelegnr_(String(datum).slice(0, 4)),
+    typ: typ || 'rechnung',
+    belegnr: typ === 'vertrag' ? naechsteVertragsnr_() : naechsteBelegnr_(String(datum).slice(0, 4)),
     datum: datum, haendler: '', ort: '', summe: 0, waehrung: 'EUR', mwst: [], zahlungsart: '',
     rechnungsnr: '', kategorie: 'Sonstiges', positionen: [], steuer: '', arbeitskosten: 0,
     garantieBis: '', notiz: '', status: 'ok', fileId: '', mime: '', previewId: '',
@@ -357,13 +377,14 @@ function verarbeiteDatei_(file, extra) {
   const heute = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
   const datum = /^\d{4}-\d{2}-\d{2}$/.test(ki.datum || '') ? ki.datum : heute;
 
-  const b = grundBeleg_(datum);
+  const b = grundBeleg_(datum, ki.belegtyp === 'vertrag' ? 'vertrag' : 'rechnung');
   uebernehmeKi_(b, ki);
   b.fileId = file.getId();
   b.mime = file.getMimeType();
   b.quelle = extra.quelle || 'drive';
 
   ablegen_(file, b);
+  if (b.typ === 'rechnung' && (ki.belegtyp === 'vertragsrechnung' || ki.belegtyp === 'abrechnung')) vertragVerknuepfen_(b, ki);
 
   if (extra.preview) {
     try {
@@ -407,11 +428,134 @@ function uebernehmeKi_(b, ki) {
   }
   b.positionen.forEach(p => { if (!p.kategorie) p.kategorie = b.kategorie; });
 
-  b.garantieBis = garantieBis_(b);
+  b.typ = ki.belegtyp === 'vertrag' ? 'vertrag' : 'rechnung';
+  if (b.typ === 'vertrag') {
+    b.vertrag = vertragAusKi_(ki.vertrag || {}, b);
+    if (b.vertrag.beitrag) b.summe = b.vertrag.beitrag;
+    b.positionen.forEach(p => { p.garantieMonate = 0; });
+    if (VERTRAGSARTEN[b.vertrag.art]) { b.kategorie = VERTRAGSARTEN[b.vertrag.art]; b.positionen.forEach(p => { p.kategorie = b.kategorie; }); }
+  } else {
+    delete b.vertrag;
+    if (ki.belegtyp === 'vertragsrechnung' || ki.belegtyp === 'abrechnung') b.vertragsrechnung = true;
+    if (ki.belegtyp === 'abrechnung') {
+      const a = ki.abrechnung || {}, iso = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : '';
+      b.abrechnung = {
+        art: String(a.art || 'Nebenkosten'), zeitraumVon: iso(a.zeitraumVon), zeitraumBis: iso(a.zeitraumBis),
+        gesamtkosten: rund_(Number(a.gesamtkosten) || 0), vorauszahlungen: rund_(Number(a.vorauszahlungen) || 0),
+        ergebnis: rund_(Number(a.ergebnis) || Number(ki.summe) || 0), neuerAbschlag: rund_(Number(a.neuerAbschlag) || 0), abschlagAb: iso(a.abschlagAb)
+      };
+      b.summe = b.abrechnung.ergebnis;
+      if (b.kategorie === 'Sonstiges') b.kategorie = 'Wohnen/Energie';
+      b.positionen.forEach(p => { p.garantieMonate = 0; });
+    } else delete b.abrechnung;
+  }
+
+  b.garantieBis = b.typ === 'vertrag' ? '' : garantieBis_(b);
   const posSumme = b.positionen.reduce((s, p) => s + p.betrag, 0);
   const unstimmig = b.summe > 0 && b.positionen.length && Math.abs(posSumme - b.summe) > Math.max(1, b.summe * 0.05);
-  b.status = (ki.unsicher || !b.summe || unstimmig) ? 'pruefen' : 'ok';
-  b.hinweis = ki.hinweis || (unstimmig ? 'Summe der Positionen weicht vom Gesamtbetrag ab (Rabatt/Pfand?).' : '');
+  const sonder = b.typ === 'vertrag' || !!b.abrechnung;
+  b.status = (ki.unsicher || (!b.summe && !b.abrechnung) || (unstimmig && !sonder)) ? 'pruefen' : 'ok';
+  b.hinweis = ki.hinweis || (unstimmig && !sonder ? 'Summe der Positionen weicht vom Gesamtbetrag ab (Rabatt/Pfand?).' : '');
+  if (b.typ === 'vertrag' && b.vertrag.annahmen) b.hinweis = (b.hinweis ? b.hinweis + ' ' : '') + 'Angenommen: ' + b.vertrag.annahmen;
+}
+
+/* ---------- Verträge ---------- */
+
+function vertragAusKi_(v, b) {
+  const iso = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : '';
+  const art = VERTRAGSARTEN[v.art] ? v.art : 'Sonstiger Vertrag';
+  const intervall = [0, 1, 3, 6, 12].indexOf(Number(v.intervallMonate)) >= 0 ? Number(v.intervallMonate) : 1;
+  const verl = Number(v.verlaengerungMonate);
+  return {
+    art: art,
+    vertragsnr: String(v.vertragsnr || '').trim(),
+    kundennr: String(v.kundennr || '').trim(),
+    tarif: String(v.tarif || '').trim(),
+    beitrag: rund_(Number(v.beitrag) || Number(b.summe) || 0),
+    intervallMonate: intervall,
+    beginn: iso(v.beginn),
+    mindestlaufzeitMonate: Math.max(0, Math.round(Number(v.mindestlaufzeitMonate) || 0)),
+    ende: iso(v.ende),
+    kuendigungsfristTage: Math.max(0, Math.round(Number(v.kuendigungsfristTage) || 0)),
+    verlaengerungMonate: isNaN(verl) ? 0 : Math.round(verl),
+    gekuendigtZum: '',
+    erinnerung: true,
+    annahmen: String(v.annahmen || '').trim()
+  };
+}
+
+/** Hängt eine Vertragsrechnung (Handyrechnung, Abschlag, Beitrag) an den passenden Vertrag – oder legt ihn an. */
+function vertragVerknuepfen_(b, ki) {
+  const v = ki.vertrag || {};
+  const nr = String(v.vertragsnr || '').replace(/\s/g, ''), kd = String(v.kundennr || '').replace(/\s/g, '');
+  const key = haendlerKey_(b.haendler);
+  const vertraege = alle_().filter(x => x.typ === 'vertrag' && x.vertrag);
+  let treffer = vertraege.filter(x => (nr && x.vertrag.vertragsnr.replace(/\s/g, '') === nr) || (kd && x.vertrag.kundennr.replace(/\s/g, '') === kd))[0];
+  if (!treffer) treffer = vertraege.filter(x => haendlerKey_(x.haendler) === key && (!v.art || x.vertrag.art === v.art))[0];
+  if (treffer) {
+    b.vertragId = treffer.id;
+    if (VERTRAGSARTEN[treffer.vertrag.art]) b.kategorie = VERTRAGSARTEN[treffer.vertrag.art];
+    // Neuer Abschlag aus der Jahresabrechnung → Vertrag aktualisieren
+    if (b.abrechnung && b.abrechnung.neuerAbschlag && b.abrechnung.neuerAbschlag !== treffer.vertrag.beitrag) {
+      b.hinweis = (b.hinweis ? b.hinweis + ' ' : '') + 'Abschlag bei ' + treffer.belegnr + ' von ' + treffer.vertrag.beitrag + ' € auf ' + b.abrechnung.neuerAbschlag + ' € angepasst.';
+      treffer.vertrag.beitrag = b.abrechnung.neuerAbschlag; treffer.vertrag.intervallMonate = 1;
+      treffer.summe = b.abrechnung.neuerAbschlag;
+      speichern_(treffer);
+    }
+    speichern_(b);
+    return;
+  }
+  // Abrechnung ohne bekannten Vertrag: nur bei Energie einen Vertrag anlegen, bei Nebenkosten nicht zwingend
+  if (b.abrechnung && !b.abrechnung.neuerAbschlag) return;
+  if (b.abrechnung) { v.beitrag = b.abrechnung.neuerAbschlag; v.intervallMonate = 1; if (!v.art) v.art = /neben|betrieb/i.test(b.abrechnung.art) ? 'Miete' : 'Strom'; if (v.art === 'Miete' && !v.tarif) v.tarif = 'Nebenkostenvorauszahlung'; }
+  // Noch kein Vertrag bekannt → aus der Rechnung anlegen (ohne eigene Datei)
+  const neu = grundBeleg_(b.datum, 'vertrag');
+  neu.haendler = b.haendler; neu.ort = b.ort;
+  neu.vertrag = vertragAusKi_(v, b);
+  neu.summe = neu.vertrag.beitrag;
+  neu.kategorie = VERTRAGSARTEN[neu.vertrag.art] || b.kategorie;
+  neu.datum = neu.vertrag.beginn || b.datum;
+  neu.status = 'pruefen';
+  neu.hinweis = 'Aus einer Rechnung erkannt – bitte Laufzeit und Kündigungsfrist prüfen (oder den Vertrag selbst scannen).' +
+    (neu.vertrag.annahmen ? ' Angenommen: ' + neu.vertrag.annahmen : '');
+  neu.quelleBelegId = b.id;
+  neu.quelle = 'auto';
+  speichern_(neu);
+  b.vertragId = neu.id;
+  b.kategorie = neu.kategorie;
+  speichern_(b);
+}
+
+function isoPlusTage_(iso, tage) {
+  const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + tage); return d.toISOString().slice(0, 10);
+}
+function isoPlusMonate_(iso, m) {
+  const d = new Date(iso + 'T12:00:00Z'); const tag = d.getUTCDate();
+  d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + m);
+  const letzter = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(tag, letzter)); return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Termine eines Vertrags (gleiche Logik wie in der App):
+ * ende = nächstes Laufzeitende, kuendigenBis = letzter Tag für die Kündigung,
+ * jederzeit = nach Mindestlaufzeit mit kurzer Frist kündbar, auslaufend = endet ohne Kündigung.
+ */
+function vertragTermine_(v, heute) {
+  if (!v) return {};
+  if (v.gekuendigtZum) return { ende: v.gekuendigtZum, gekuendigt: true };
+  const frist = Number(v.kuendigungsfristTage) || 0, verl = Number(v.verlaengerungMonate) || 0;
+  let ende = v.ende || (v.beginn && v.mindestlaufzeitMonate ? isoPlusTage_(isoPlusMonate_(v.beginn, v.mindestlaufzeitMonate), -1) : '');
+  if (verl < 0) return { ende: ende, auslaufend: true };
+  if (!ende) return frist ? { ende: isoPlusTage_(heute, frist), kuendigenBis: heute, jederzeit: true } : {};
+  let schritte = 0;
+  while (verl > 0 && isoPlusTage_(ende, -frist) < heute && schritte++ < 600) ende = isoPlusMonate_(ende, verl);
+  const bis = isoPlusTage_(ende, -frist);
+  if (verl === 1 && bis >= heute) return { ende: ende, kuendigenBis: bis, jederzeit: true, monatlich: true };   // verlängert sich monatlich = praktisch jederzeit kündbar
+  if (bis < heute) {               // Mindestlaufzeit vorbei, unbefristet: jederzeit mit Frist
+    return { ende: isoPlusTage_(heute, frist), kuendigenBis: heute, jederzeit: true };
+  }
+  return { ende: ende, kuendigenBis: bis };
 }
 
 function garantieBis_(b) {
@@ -431,6 +575,7 @@ function haendlerKey_(h) {
 
 /** SAP-artige Ablage: Archiv/JJJJ/MM/JJJJ-MM-TT_RE-JJJJ-00001_Händler_12,34EUR.ext */
 function ablegen_(file, b) {
+  if (b.typ === 'vertrag') return vertragAblegen_(file, b);
   const archiv = DriveApp.getFolderById(P.getProperty('ARCHIV_ID'));
   const jahr = unterordner_(archiv, b.datum.slice(0, 4));
   const monat = unterordner_(jahr, b.datum.slice(5, 7));
@@ -441,6 +586,19 @@ function ablegen_(file, b) {
   file.setDescription('Beleg ' + b.belegnr + ' · ' + b.kategorie + ' · ' +
     b.positionen.map(p => p.klartext || p.text).join(', ').slice(0, 400));
   if (!istIn_(file, monat)) file.moveTo(monat);
+}
+
+/** Verträge: Verträge/<Art>/<Anbieter>_<Art>_<Vertragsnr>_ab-<Beginn>.pdf */
+function vertragAblegen_(file, b) {
+  const v = b.vertrag || {};
+  const root = DriveApp.getFolderById(P.getProperty('ROOT_FOLDER_ID'));
+  const ordner = unterordner_(unterordner_(root, 'Verträge'), String(v.art || 'Sonstiger Vertrag').replace(/\//g, '-'));
+  const ext = (file.getName().match(/\.(\w{2,5})$/) || [, mimeExt_(file.getMimeType())])[1];
+  const sauber = x => String(x || '').replace(/[^\wäöüÄÖÜß\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 40);
+  const teile = [b.belegnr, sauber(b.haendler) || 'Vertrag', sauber(v.art), sauber(v.vertragsnr || v.kundennr), v.beginn ? 'ab-' + v.beginn : ''].filter(Boolean);
+  file.setName(teile.join('_') + '.' + ext);
+  file.setDescription('Vertrag ' + b.belegnr + ' · ' + v.art + ' · ' + (v.tarif || '') + ' · ' + (v.beitrag || 0) + ' € alle ' + (v.intervallMonate || 1) + ' Monat(e)');
+  if (!istIn_(file, ordner)) file.moveTo(ordner);
 }
 
 function istIn_(file, folder) {
@@ -477,8 +635,9 @@ function upload_(req) {
 function aktualisieren_(neu, lernen) {
   const alt = finde_(neu && neu.id);
   if (!alt) throw new Error('Beleg nicht gefunden');
-  const felder = ['datum', 'haendler', 'ort', 'summe', 'kategorie', 'steuer', 'arbeitskosten', 'garantieBis', 'notiz', 'positionen', 'rechnungsnr', 'zahlungsart', 'favorit'];
-  const datumAlt = alt.datum, haendlerAlt = alt.haendler, summeAlt = alt.summe;
+  const felder = ['datum', 'haendler', 'ort', 'summe', 'kategorie', 'steuer', 'arbeitskosten', 'garantieBis', 'notiz', 'positionen', 'rechnungsnr', 'zahlungsart', 'favorit', 'typ', 'vertrag', 'vertragId'];
+  const datumAlt = alt.datum, haendlerAlt = alt.haendler, summeAlt = alt.summe, typAlt = alt.typ, vAlt = JSON.stringify(alt.vertrag || {});
+  if (neu.typ === 'vertrag' && !neu.vertrag && !alt.vertrag) neu.vertrag = vertragAusKi_({}, alt);
   felder.forEach(f => { if (neu[f] !== undefined) alt[f] = neu[f]; });
   alt.summe = rund_(Number(alt.summe) || 0);
   if (alt.status !== 'fehler') alt.status = 'ok';
@@ -490,7 +649,12 @@ function aktualisieren_(neu, lernen) {
     r[haendlerKey_(alt.haendler)] = alt.kategorie;
     P.setProperty('RULES', JSON.stringify(r));
   }
-  if (alt.fileId && (datumAlt !== alt.datum || haendlerAlt !== alt.haendler || summeAlt !== alt.summe)) {
+  if (alt.typ === 'vertrag' && alt.vertrag) {
+    if (JSON.stringify(alt.vertrag) !== vAlt) { delete alt.vertrag.mail30; delete alt.vertrag.mail7; }
+    if (alt.vertrag.beitrag) alt.summe = rund_(Number(alt.vertrag.beitrag) || 0);
+    if (typAlt !== 'vertrag' && /^RE-/.test(alt.belegnr || '')) alt.belegnr = naechsteVertragsnr_();
+  }
+  if (alt.fileId && (datumAlt !== alt.datum || haendlerAlt !== alt.haendler || summeAlt !== alt.summe || typAlt !== alt.typ || JSON.stringify(alt.vertrag || {}) !== vAlt)) {
     try { ablegen_(DriveApp.getFileById(alt.fileId), alt); } catch (e) { console.warn(e); }
   }
   speichern_(alt);
@@ -506,7 +670,9 @@ function neuErkennen_(id) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(ki.datum || '')) b.datum = ki.datum;
   uebernehmeKi_(b, ki);
   Object.keys(behalten).forEach(k => { b[k] = behalten[k]; });
+  if (b.typ === 'vertrag' && /^RE-/.test(b.belegnr)) b.belegnr = naechsteVertragsnr_();
   delete b.fehler;
+  if (b.typ === 'rechnung' && (ki.belegtyp === 'vertragsrechnung' || ki.belegtyp === 'abrechnung') && !b.vertragId) { ablegen_(file, b); vertragVerknuepfen_(b, ki); return finde_(b.id); }
   ablegen_(file, b);
   speichern_(b);
   return b;
@@ -521,6 +687,7 @@ function loeschen_(id) {
   }
   let r = zeile_(d.sh, id); if (r > 0) d.sh.deleteRow(r);
   r = zeile_(d.th, id); if (r > 0) d.th.deleteRow(r);
+  if (b && b.typ === 'vertrag') alle_().filter(x => x.vertragId === id).forEach(x => { delete x.vertragId; speichern_(x); });
 }
 
 /* ================================================================== */
@@ -529,6 +696,7 @@ function loeschen_(id) {
 
 function garantieErinnerung() {
   if (P.getProperty('MAIL_REMINDER') !== 'true') return;
+  try { vertragsErinnerung_(); } catch (e) { console.error('Vertragserinnerung: ' + e); }
   const heute = new Date();
   const grenze = new Date(heute.getTime() + 30 * 864e5);
   const fmt = d => Utilities.formatDate(d, 'Europe/Berlin', 'yyyy-MM-dd');
@@ -550,6 +718,41 @@ function garantieErinnerung() {
     'Diese Gewährleistungen/Garantien enden bald:\n\n' + zeilen.join('\n\n') +
     '\n\nFalls etwas defekt ist: jetzt reklamieren.\n\n– Deine Rechnungsablage');
 }
+
+/** Mail 30 und 7 Tage vor Ablauf der Kündigungsfrist bzw. vor Vertragsende (auslaufende Verträge). */
+function vertragsErinnerung_() {
+  const heute = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
+  const tageBis = iso => Math.round((new Date(iso + 'T12:00:00Z') - new Date(heute + 'T12:00:00Z')) / 864e5);
+  const zeilen = [];
+  alle_().forEach(b => {
+    const v = b.vertrag;
+    if (b.typ !== 'vertrag' || !v || v.erinnerung === false || v.gekuendigtZum) return;
+    const t = vertragTermine_(v, heute);
+    if (t.jederzeit) return;
+    const stichtag = t.auslaufend ? t.ende : t.kuendigenBis;
+    if (!stichtag) return;
+    const tage = tageBis(stichtag);
+    if (tage < 0 || tage > 30) return;
+    const stufe = tage <= 7 ? 'mail7' : 'mail30';
+    if (v[stufe] === stichtag) return;
+    v[stufe] = stichtag;
+    if (stufe === 'mail7') v.mail30 = stichtag;
+    speichern_(b);
+    zeilen.push('• ' + b.haendler + ' – ' + v.art + (v.tarif ? ' (' + v.tarif + ')' : '') + ', ' + (v.beitrag || 0).toFixed(2).replace('.', ',') + ' € ' + intervallText_(v.intervallMonate) +
+      (t.auslaufend ? '\n  Läuft am ' + datumDE_(t.ende) + ' aus (in ' + tage + ' Tagen).'
+        : '\n  Kündigen bis spätestens ' + datumDE_(t.kuendigenBis) + ' (in ' + tage + ' Tagen), sonst Verlängerung bis ' + datumDE_(isoPlusMonate_(t.ende, Number(v.verlaengerungMonate) || 12)) + '.') +
+      (v.vertragsnr ? '\n  Vertragsnr.: ' + v.vertragsnr : '') + (v.kundennr ? ' · Kundennr.: ' + v.kundennr : '') +
+      (b.fileId ? '\n  Vertrag: https://drive.google.com/file/d/' + b.fileId + '/view' : ''));
+  });
+  if (!zeilen.length) return;
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(),
+    'Belege: ' + zeilen.length + ' Vertrag/Verträge – Kündigungsfrist läuft ab',
+    'Bei diesen Verträgen endet bald die Kündigungsfrist bzw. die Laufzeit:\n\n' + zeilen.join('\n\n') +
+    '\n\nFristen wurden aus den Unterlagen gelesen oder angenommen – im Zweifel im Vertrag nachsehen.\n\n– Deine Rechnungsablage');
+}
+
+function intervallText_(m) { return ({ 0: 'einmalig', 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[Number(m)] || 'monatlich'; }
+function datumDE_(iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : ''; }
 
 /* ================================================================== */
 /*  Gemini                                                            */
@@ -577,6 +780,24 @@ function erkennen_(blob) {
     regelText ? '  Gelernte Zuordnungen des Nutzers (Händler → Kategorie), bitte beachten: ' + regelText : '',
     '- garantieMonate je Position: 24 für langlebige Waren (gesetzliche Gewährleistung, z. B. Elektronik, Geräte, Werkzeug, Möbel, Kleidung), mehr wenn eine Herstellergarantie auf dem Beleg steht; 0 für Lebensmittel, Verbrauchsmaterial, Dienstleistungen, Pfand, Rabatte.',
     '- steuer: "35a" bei Handwerkerleistungen/haushaltsnahen Dienstleistungen mit ausgewiesenen Arbeitskosten (dann arbeitskosten = Lohnanteil brutto), "arbeitsmittel" bei eindeutig beruflichen Arbeitsmitteln, "studium" bei Fachliteratur/Studienbedarf, sonst "".',
+    '  Bei Nebenkosten-/Betriebskostenabrechnungen: haushaltsnahe Dienstleistungen und Handwerkerleistungen (Hausmeister, Treppenhausreinigung, Gartenpflege, Winterdienst, Schornsteinfeger, Wartung) → steuer "35a", arbeitskosten = dein Anteil an diesen Kosten (oft als §35a-Bescheinigung ausgewiesen).',
+    '',
+    'BELEGTYP – belegtyp ist genau einer von:',
+    '- "rechnung": normaler Kauf, Kassenbon, Handwerkerrechnung, Online-Bestellung.',
+    '- "vertrag": Vertragsdokument, Auftragsbestätigung, Versicherungsschein/Police, Vertragszusammenfassung, Tarif-/Preisblatt, Beitragsrechnung mit Vertragsbeginn. Dann vertrag ausfüllen.',
+    '- "vertragsrechnung": regelmäßige Rechnung zu einem laufenden Vertrag (Handy-/Internetrechnung, Strom-/Gasabschlag, Versicherungsbeitrag, Abo). summe = Rechnungsbetrag; vertrag mit den erkennbaren Vertragsdaten ausfüllen (vertragsnr, kundennr, art, tarif, beitrag, Mindestlaufzeit-Ende falls angegeben).',
+    '- "abrechnung": Jahres-/Schlussabrechnung (Nebenkosten-/Betriebskostenabrechnung, Strom-/Gas-/Wasser-/Heizkostenabrechnung). summe = Nachzahlung als positive Zahl bzw. Guthaben als NEGATIVE Zahl. abrechnung ausfüllen; vertrag.vertragsnr/kundennr/art soweit erkennbar (bei Nebenkosten art "Miete").',
+    '',
+    'VERTRAG (bei vertrag/vertragsrechnung/abrechnung):',
+    '- art: genau einer von ' + Object.keys(VERTRAGSARTEN).join(', ') + '.',
+    '- beitrag: regelmäßiger Betrag brutto pro Intervall; intervallMonate: 1, 3, 6, 12 (0 = einmalig).',
+    '- beginn, ende (Ende der Mindestlaufzeit bzw. des Versicherungsjahres, falls angegeben) als JJJJ-MM-TT; mindestlaufzeitMonate.',
+    '- kuendigungsfristTage: "1 Monat" = 30, "3 Monate" = 90, "6 Wochen" = 42.',
+    '- verlaengerungMonate: 12 bei stillschweigender Verlängerung um ein Jahr; 0 = nach Mindestlaufzeit unbefristet und mit der Frist jederzeit kündbar; -1 = endet automatisch.',
+    '- Steht etwas nicht im Dokument, nimm die in Deutschland üblichen Regeln an und nenne das in annahmen: Mobilfunk/Internet/Strom/Gas/Abos nach der Mindestlaufzeit verlaengerungMonate 0 und Frist 30 Tage; Versicherungen Verlängerung 12 Monate und Frist 90 Tage zum Ende des Versicherungsjahres; Miete unbefristet, Frist 90 Tage.',
+    '',
+    'ABRECHNUNG: art (Nebenkosten, Strom, Gas, Wasser, Heizung), zeitraumVon, zeitraumBis, gesamtkosten (dein Anteil), vorauszahlungen (bereits gezahlt), ergebnis (Nachzahlung positiv, Guthaben negativ), neuerAbschlag (neuer monatlicher Abschlag/Vorauszahlung) und abschlagAb.',
+    '',
     '- unsicher = true, wenn der Beleg schwer lesbar ist oder wichtige Angaben fehlen; hinweis = kurzer Grund.',
     'Antworte nur mit JSON nach dem Schema.'
   ].filter(Boolean).join('\n');
@@ -599,9 +820,21 @@ function erkennen_(blob) {
         }
       },
       steuer: { type: 'STRING', enum: STEUER }, arbeitskosten: { type: 'NUMBER' },
-      unsicher: { type: 'BOOLEAN' }, hinweis: { type: 'STRING' }
+      unsicher: { type: 'BOOLEAN' }, hinweis: { type: 'STRING' },
+      belegtyp: { type: 'STRING', enum: ['rechnung', 'vertrag', 'vertragsrechnung', 'abrechnung'] },
+      vertrag: { type: 'OBJECT', properties: {
+        art: { type: 'STRING', enum: Object.keys(VERTRAGSARTEN) }, vertragsnr: { type: 'STRING' }, kundennr: { type: 'STRING' },
+        tarif: { type: 'STRING' }, beitrag: { type: 'NUMBER' }, intervallMonate: { type: 'INTEGER' },
+        beginn: { type: 'STRING' }, mindestlaufzeitMonate: { type: 'INTEGER' }, ende: { type: 'STRING' },
+        kuendigungsfristTage: { type: 'INTEGER' }, verlaengerungMonate: { type: 'INTEGER' }, annahmen: { type: 'STRING' }
+      } },
+      abrechnung: { type: 'OBJECT', properties: {
+        art: { type: 'STRING' }, zeitraumVon: { type: 'STRING' }, zeitraumBis: { type: 'STRING' },
+        gesamtkosten: { type: 'NUMBER' }, vorauszahlungen: { type: 'NUMBER' }, ergebnis: { type: 'NUMBER' },
+        neuerAbschlag: { type: 'NUMBER' }, abschlagAb: { type: 'STRING' }
+      } }
     },
-    required: ['datum', 'haendler', 'summe', 'kategorie', 'positionen']
+    required: ['datum', 'haendler', 'summe', 'kategorie', 'positionen', 'belegtyp']
   };
 
   const contents = [{ role: 'user', parts: [

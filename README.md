@@ -74,6 +74,18 @@ App öffnen → ⚙️ **Einstellungen** → Web-App-URL und Zugangscode eintrag
 | Steuer | Dashboard → Steuer-Jahr → CSV mit allen markierten Belegen |
 | Export | Journal → CSV (mit/ohne Positionen), öffnet in Excel (Semikolon, UTF-8) |
 
+### Verträge, Abos und Jahresabrechnungen
+
+Einfach wie eine Rechnung scannen – die KI erkennt die Belegart selbst:
+
+| Belegart | Beispiele | Was passiert |
+|---|---|---|
+| **Vertrag** | Handyvertrag, Stromvertrag, Versicherungsschein, Abo-Bestätigung | Ablage unter `Verträge/<Art>/`, Nummer `VT-0001`, Beitrag, Laufzeit, Kündigungsfrist und Verlängerung werden gelesen |
+| **Vertragsrechnung** | monatliche Handyrechnung, Stromabschlag, Versicherungsbeitrag | normale Ausgabe, wird automatisch dem Vertrag zugeordnet – gibt es noch keinen, wird er aus der Rechnung angelegt (Status „prüfen“) |
+| **Jahresabrechnung** | Nebenkosten-, Strom-, Gas-, Heizkostenabrechnung | Nachzahlung oder Guthaben, Zeitraum, neuer Abschlag (wird beim Vertrag übernommen), §35a-Anteil (Hausmeister, Reinigung …) für die Steuer |
+
+**Ablage → Verträge** zeigt alle laufenden Verträge mit Fixkosten pro Monat/Jahr und dem Tag, bis zu dem gekündigt werden muss. Erinnerungs-Mail **30 und 7 Tage** vor Ablauf der Kündigungsfrist. Steht keine Frist im Dokument, nimmt die App die üblichen Regeln an (Handy/Internet/Strom/Gas nach Mindestlaufzeit monatlich kündbar, Versicherungen 3 Monate zum Ablauf) und markiert den Vertrag mit „prüfen“ – keine Rechtsberatung.
+
 Ohne Netz: Scans werden auf dem Handy zwischengespeichert und automatisch hochgeladen, sobald wieder Verbindung besteht.
 
 ## Grenzen
