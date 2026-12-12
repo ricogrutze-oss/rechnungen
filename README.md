@@ -86,6 +86,18 @@ Einfach wie eine Rechnung scannen – die KI erkennt die Belegart selbst:
 
 **Ablage → Verträge** zeigt alle laufenden Verträge mit Fixkosten pro Monat/Jahr und dem Tag, bis zu dem gekündigt werden muss. Erinnerungs-Mail **30 und 7 Tage** vor Ablauf der Kündigungsfrist. Steht keine Frist im Dokument, nimmt die App die üblichen Regeln an (Handy/Internet/Strom/Gas nach Mindestlaufzeit monatlich kündbar, Versicherungen 3 Monate zum Ablauf) und markiert den Vertrag mit „prüfen“ – keine Rechtsberatung.
 
+### Schriftverkehr & Vorgänge
+
+Briefe (Hausverwaltung, Behörden, Versicherung, Bank, Mahnungen, eigene Widersprüche) einfach genauso hochladen. Die KI erkennt „Schreiben“, liest Absender, Betreff, Kurzfassung, Aktenzeichen, Frist und Betrag und ordnet das Dokument einem **Vorgang** zu (z. B. „Nebenkostenabrechnung 2025 – Wohnungsgenossenschaft“: Abrechnung → Widerspruch → Antwort). Ablage unter `Schriftverkehr/<Absender>/`, Nummer `SV-JJJJ-00001`. **Ablage → Vorgänge** zeigt jeden Vorgang als Zeitstrahl; Fristen kommen 7 Tage und 1 Tag vorher per Mail. Gleiche Rechnung doppelt (Mail + Foto) wird als „doppelt?“ markiert.
+
+### E-Mail-Import (Web.de → Gmail)
+
+1. Im Apps-Script oben `MAIL_ADRESSE` auf deine Web.de-Adresse setzen (`MAIL_LOESCHEN = true` lässt verarbeitete Weiterleitungen danach in den Gmail-Papierkorb wandern – das Original bleibt bei Web.de).
+2. `einrichten` ausführen → Google fragt nach Gmail-Zugriff → alles zulassen. Danach **neue Version bereitstellen**.
+3. In Web.de: **Einstellungen → E-Mail → Weiterleitung** (oder Filterregel) an deine Gmail-Adresse. Die Bestätigungsmail in Gmail einmal anklicken.
+
+Alle 15 Minuten holt der Dienst neue weitergeleitete Mails. Ohne Anhang und ohne typische Wörter (Rechnung, Vertrag, Abrechnung, Mahnung …) fliegen sie ohne KI raus; der Rest wird von der KI geprüft. Werbung, Newsletter, Versand- und Login-Mails werden aussortiert, Rechnungen/Verträge/Schreiben als PDF abgelegt (AGB und Widerrufsbelehrungen nicht). Steht die Rechnung nur im Mailtext, wird daraus ein PDF. Einzelne Mails kannst du in Gmail auch von Hand mit dem Label **Belege** markieren.
+
 Ohne Netz: Scans werden auf dem Handy zwischengespeichert und automatisch hochgeladen, sobald wieder Verbindung besteht.
 
 ## Grenzen

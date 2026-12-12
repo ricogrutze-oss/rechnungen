@@ -21,9 +21,13 @@
 // ===== HIER EINTRAGEN =====
 const ORDNER_LINK = '';   // Link zu deinem Drive-Ordner, z. B. https://drive.google.com/drive/folders/1AbC...
 const GEMINI_KEY  = '';   // API-Schlüssel von https://aistudio.google.com/apikey
+
+// Mail-Import (optional): weitergeleitete Mails dieser Adresse werden aus Gmail geholt.
+const MAIL_ADRESSE = '';   // z. B. 'rico.mustermann@web.de' – leer = Mail-Import aus
+const MAIL_LOESCHEN = true; // verarbeitete weitergeleitete Mails danach in den Gmail-Papierkorb (Original bleibt bei Web.de)
 // ==========================
 
-const VERSION = '1.1';
+const VERSION = '1.2';
 const KATEGORIEN = [
   'Lebensmittel', 'Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Auto', 'Kinder',
   'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Telefon/Internet',
@@ -39,6 +43,7 @@ const VERTRAGSARTEN = {
 const STEUER = ['', '35a', 'arbeitsmittel', 'studium'];
 const MIME_OK = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const MAX_PRO_LAUF = 15;
+const MAIL_STICHWORTE = /rechnung|invoice|beleg|quittung|kassenbon|gutschrift|vertrag|police|versicherungsschein|beitrag|abrechnung|nebenkosten|betriebskosten|abschlag|k(ü|ue)ndigung|bescheid|mahnung|zahlungserinnerung|zahlungsaufforderung|lastschrift|auftragsbest|bestellbest|kaufbeleg|order confirmation|receipt|vertragszusammenfassung|tarif|preis(ä|ae)nderung|hausverwaltung|vermieter|finanzamt|steuer/i;
 const SPALTEN = ['id', 'belegnr', 'datum', 'haendler', 'summe', 'kategorie', 'status', 'fileId', 'erfasst', 'json'];
 
 const P = PropertiesService.getScriptProperties();
@@ -80,6 +85,10 @@ function einrichten() {
     P.setProperty('DB_ID', ss.getId());
   }
 
+  vorgangsBlatt_();
+  if (MAIL_ADRESSE) P.setProperty('MAIL_ADRESSE', MAIL_ADRESSE.trim().toLowerCase());
+  P.setProperty('MAIL_LOESCHEN', MAIL_LOESCHEN ? 'true' : 'false');
+
   // Zugangscode für die App
   if (!P.getProperty('APP_TOKEN')) {
     P.setProperty('APP_TOKEN', Utilities.getUuid().replace(/-/g, '').slice(0, 20));
@@ -93,6 +102,10 @@ function einrichten() {
   ScriptApp.newTrigger('autoVerarbeiten').timeBased().everyMinutes(15).create();
   ScriptApp.newTrigger('garantieErinnerung').timeBased().everyDays(1).atHour(8).create();
 
+  if (MAIL_ADRESSE) {
+    try { gmailLabel_('Belege'); gmailLabel_('Belege/geprueft'); Logger.log('📧 Mail-Import aktiv für weitergeleitete Mails von ' + MAIL_ADRESSE); }
+    catch (e) { Logger.log('⚠️ Gmail-Zugriff fehlt: ' + e.message); }
+  }
   const model = modell_(true);
   Logger.log('✅ Einrichtung fertig.');
   Logger.log('Eingangsordner für Scans: ' + eingang.getUrl());
@@ -137,13 +150,20 @@ function handle_(req) {
       return json_({ ok: false, error: 'Zugangscode falsch' });
     }
     switch (req.action) {
-      case 'list': return json_({ ok: true, belege: alle_().map(ohneThumb_), config: config_() });
+      case 'list': return json_({ ok: true, belege: alle_().map(ohneThumb_), vorgaenge: vorgaenge_(), config: config_() });
+      case 'mail': {
+        const m = mailImport_(30);
+        const n = eingangVerarbeiten_(MAX_PRO_LAUF);
+        return json_({ ok: true, mail: m, verarbeitet: n, belege: alle_().map(ohneThumb_), vorgaenge: vorgaenge_(), config: config_() });
+      }
+      case 'vorgang': return json_({ ok: true, vorgang: vorgangSpeichern_(req.vorgang || {}), vorgaenge: vorgaenge_() });
+      case 'vorgangDelete': vorgangLoeschen_(req.id); return json_({ ok: true, belege: alle_().map(ohneThumb_), vorgaenge: vorgaenge_() });
       case 'thumbs': return json_({ ok: true, thumbs: thumbs_(req.ids || []) });
       case 'preview': return json_({ ok: true, data: vorschauLesen_(req.id) });
       case 'upload': return json_(upload_(req));
       case 'process': {
         const n = eingangVerarbeiten_(MAX_PRO_LAUF);
-        return json_({ ok: true, verarbeitet: n, belege: alle_().map(ohneThumb_), config: config_() });
+        return json_({ ok: true, verarbeitet: n, belege: alle_().map(ohneThumb_), vorgaenge: vorgaenge_(), config: config_() });
       }
       case 'update': return json_({ ok: true, beleg: ohneThumb_(aktualisieren_(req.beleg, req.lernen)) });
       case 'reprocess': return json_({ ok: true, beleg: ohneThumb_(neuErkennen_(req.id)) });
@@ -173,6 +193,9 @@ function config_() {
     eingang: P.getProperty('INBOX_ID') ? 'https://drive.google.com/drive/folders/' + P.getProperty('INBOX_ID') : '',
     archiv: P.getProperty('ARCHIV_ID') ? 'https://drive.google.com/drive/folders/' + P.getProperty('ARCHIV_ID') : '',
     eingangOffen: eingangAnzahl_(),
+    mailAdresse: MAIL_ADRESSE || P.getProperty('MAIL_ADRESSE') || '',
+    mailLoeschen: MAIL_LOESCHEN,
+    mailLetzter: (() => { try { return JSON.parse(P.getProperty('MAIL_LAST') || 'null'); } catch (e) { return null; } })(),
     mail: P.getProperty('MAIL_REMINDER') === 'true'
   };
 }
@@ -282,14 +305,15 @@ function naechsteVertragsnr_() {
   } finally { lock.releaseLock(); }
 }
 
-function naechsteBelegnr_(jahr) {
+function naechsteBelegnr_(jahr, praefix) {
+  praefix = praefix || 'RE';
   const lock = LockService.getUserLock();   // eigene Sperre, unabhängig vom Verarbeitungslauf
   lock.waitLock(20000);
   try {
-    const key = 'CNT_' + jahr;
+    const key = (praefix === 'RE' ? 'CNT_' : 'CNT_' + praefix + '_') + jahr;
     const n = Number(P.getProperty(key) || 0) + 1;
     P.setProperty(key, String(n));
-    return 'RE-' + jahr + '-' + ('0000' + n).slice(-5);
+    return praefix + '-' + jahr + '-' + ('0000' + n).slice(-5);
   } finally { lock.releaseLock(); }
 }
 
@@ -299,7 +323,13 @@ function naechsteBelegnr_(jahr) {
 
 /** Wird alle 15 Minuten vom Auslöser gestartet. */
 function autoVerarbeiten() {
+  try { mailImport_(25); } catch (e) { console.error('Mail-Import: ' + e); }
   eingangVerarbeiten_(MAX_PRO_LAUF);
+}
+
+/** Zum Testen von Hand: Postfach prüfen. */
+function jetztMailsHolen() {
+  Logger.log(JSON.stringify(mailImport_(30)));
 }
 
 /** Zum Testen von Hand: verarbeitet alles im Eingang. */
@@ -363,7 +393,7 @@ function grundBeleg_(datum, typ) {
   return {
     id: Utilities.getUuid().replace(/-/g, '').slice(0, 12),
     typ: typ || 'rechnung',
-    belegnr: typ === 'vertrag' ? naechsteVertragsnr_() : naechsteBelegnr_(String(datum).slice(0, 4)),
+    belegnr: typ === 'vertrag' ? naechsteVertragsnr_() : naechsteBelegnr_(String(datum).slice(0, 4), typ === 'schreiben' ? 'SV' : 'RE'),
     datum: datum, haendler: '', ort: '', summe: 0, waehrung: 'EUR', mwst: [], zahlungsart: '',
     rechnungsnr: '', kategorie: 'Sonstiges', positionen: [], steuer: '', arbeitskosten: 0,
     garantieBis: '', notiz: '', status: 'ok', fileId: '', mime: '', previewId: '',
@@ -373,18 +403,23 @@ function grundBeleg_(datum, typ) {
 
 function verarbeiteDatei_(file, extra) {
   const blob = file.getBlob();
-  const ki = erkennen_(blob);
+  let mail = null;
+  try { const d = file.getDescription() || ''; if (d.indexOf('MAIL|') === 0) { const t = d.split('|'); mail = { von: t[1] || '', betreff: t.slice(2).join('|') }; } } catch (e) { }
+  const ki = erkennen_(blob, mail);
   const heute = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
   const datum = /^\d{4}-\d{2}-\d{2}$/.test(ki.datum || '') ? ki.datum : heute;
 
-  const b = grundBeleg_(datum, ki.belegtyp === 'vertrag' ? 'vertrag' : 'rechnung');
+  const b = grundBeleg_(datum, ki.belegtyp === 'vertrag' ? 'vertrag' : ki.belegtyp === 'schreiben' ? 'schreiben' : 'rechnung');
   uebernehmeKi_(b, ki);
   b.fileId = file.getId();
   b.mime = file.getMimeType();
-  b.quelle = extra.quelle || 'drive';
+  b.quelle = mail ? 'mail' : (extra.quelle || 'drive');
+  if (mail) b.mail = mail;
 
+  duplikatPruefen_(b);
   ablegen_(file, b);
   if (b.typ === 'rechnung' && (ki.belegtyp === 'vertragsrechnung' || ki.belegtyp === 'abrechnung')) vertragVerknuepfen_(b, ki);
+  vorgangZuordnen_(b, ki);
 
   if (extra.preview) {
     try {
@@ -428,7 +463,22 @@ function uebernehmeKi_(b, ki) {
   }
   b.positionen.forEach(p => { if (!p.kategorie) p.kategorie = b.kategorie; });
 
-  b.typ = ki.belegtyp === 'vertrag' ? 'vertrag' : 'rechnung';
+  b.typ = ki.belegtyp === 'vertrag' ? 'vertrag' : ki.belegtyp === 'schreiben' ? 'schreiben' : 'rechnung';
+  if (b.typ === 'schreiben') {
+    const w = ki.schreiben || {}, iso = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : '';
+    b.schreiben = {
+      betreff: String(w.betreff || '').trim(), kurzfassung: String(w.kurzfassung || '').trim(),
+      aktenzeichen: String(w.aktenzeichen || '').trim(), frist: iso(w.frist), fristArt: String(w.fristArt || '').trim(),
+      betrag: rund_(Number(w.betrag) || 0), richtung: w.richtung === 'ausgang' ? 'ausgang' : 'eingang', erledigt: false
+    };
+    b.summe = b.schreiben.betrag;
+    b.positionen = []; b.garantieBis = ''; b.steuer = b.steuer || '';
+    delete b.vertrag; delete b.abrechnung;
+    b.status = ki.unsicher ? 'pruefen' : 'ok';
+    b.hinweis = ki.hinweis || '';
+    return;
+  }
+  delete b.schreiben;
   if (b.typ === 'vertrag') {
     b.vertrag = vertragAusKi_(ki.vertrag || {}, b);
     if (b.vertrag.beitrag) b.summe = b.vertrag.beitrag;
@@ -576,6 +626,7 @@ function haendlerKey_(h) {
 /** SAP-artige Ablage: Archiv/JJJJ/MM/JJJJ-MM-TT_RE-JJJJ-00001_Händler_12,34EUR.ext */
 function ablegen_(file, b) {
   if (b.typ === 'vertrag') return vertragAblegen_(file, b);
+  if (b.typ === 'schreiben') return schreibenAblegen_(file, b);
   const archiv = DriveApp.getFolderById(P.getProperty('ARCHIV_ID'));
   const jahr = unterordner_(archiv, b.datum.slice(0, 4));
   const monat = unterordner_(jahr, b.datum.slice(5, 7));
@@ -599,6 +650,31 @@ function vertragAblegen_(file, b) {
   file.setName(teile.join('_') + '.' + ext);
   file.setDescription('Vertrag ' + b.belegnr + ' · ' + v.art + ' · ' + (v.tarif || '') + ' · ' + (v.beitrag || 0) + ' € alle ' + (v.intervallMonate || 1) + ' Monat(e)');
   if (!istIn_(file, ordner)) file.moveTo(ordner);
+}
+
+/** Schriftverkehr/<Absender>/JJJJ-MM-TT_SV-JJJJ-00001_<Betreff>.pdf */
+function schreibenAblegen_(file, b) {
+  const w = b.schreiben || {};
+  const root = DriveApp.getFolderById(P.getProperty('ROOT_FOLDER_ID'));
+  const sauber = (x, n) => String(x || '').replace(/[^\wäöüÄÖÜß\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, n || 40);
+  const ordner = unterordner_(unterordner_(root, 'Schriftverkehr'), sauber(b.haendler, 50) || 'Unbekannt');
+  const ext = (file.getName().match(/\.(\w{2,5})$/) || [, mimeExt_(file.getMimeType())])[1];
+  file.setName([b.datum, b.belegnr, sauber(w.betreff, 60) || 'Schreiben'].join('_') + '.' + ext);
+  file.setDescription('Schreiben ' + b.belegnr + ' · ' + (w.betreff || '') + ' · ' + (w.kurzfassung || '').slice(0, 300));
+  if (!istIn_(file, ordner)) file.moveTo(ordner);
+}
+
+/** Gleicher Händler, gleiches Datum, gleicher Betrag → vermutlich doppelt (z. B. per Mail und als Foto). */
+function duplikatPruefen_(b) {
+  if (b.typ !== 'rechnung' || !b.summe) return;
+  const key = haendlerKey_(b.haendler);
+  const d = alle_().filter(x => x.id !== b.id && x.typ !== 'vertrag' && x.typ !== 'schreiben' && x.datum === b.datum &&
+    Math.abs((Number(x.summe) || 0) - b.summe) < 0.01 && (haendlerKey_(x.haendler) === key || (b.rechnungsnr && x.rechnungsnr === b.rechnungsnr)))[0];
+  if (d) {
+    b.duplikatVon = d.id;
+    b.status = 'pruefen';
+    b.hinweis = 'Möglicherweise doppelt: ' + d.belegnr + ' (' + d.haendler + ', ' + d.summe + ' €). Wenn ja, diesen Beleg löschen.';
+  }
 }
 
 function istIn_(file, folder) {
@@ -635,7 +711,7 @@ function upload_(req) {
 function aktualisieren_(neu, lernen) {
   const alt = finde_(neu && neu.id);
   if (!alt) throw new Error('Beleg nicht gefunden');
-  const felder = ['datum', 'haendler', 'ort', 'summe', 'kategorie', 'steuer', 'arbeitskosten', 'garantieBis', 'notiz', 'positionen', 'rechnungsnr', 'zahlungsart', 'favorit', 'typ', 'vertrag', 'vertragId'];
+  const felder = ['datum', 'haendler', 'ort', 'summe', 'kategorie', 'steuer', 'arbeitskosten', 'garantieBis', 'notiz', 'positionen', 'rechnungsnr', 'zahlungsart', 'favorit', 'typ', 'vertrag', 'vertragId', 'schreiben', 'vorgangId'];
   const datumAlt = alt.datum, haendlerAlt = alt.haendler, summeAlt = alt.summe, typAlt = alt.typ, vAlt = JSON.stringify(alt.vertrag || {});
   if (neu.typ === 'vertrag' && !neu.vertrag && !alt.vertrag) neu.vertrag = vertragAusKi_({}, alt);
   felder.forEach(f => { if (neu[f] !== undefined) alt[f] = neu[f]; });
@@ -649,12 +725,23 @@ function aktualisieren_(neu, lernen) {
     r[haendlerKey_(alt.haendler)] = alt.kategorie;
     P.setProperty('RULES', JSON.stringify(r));
   }
+  if (neu.neuerVorgang) {
+    const vg = vorgangSpeichern_({ titel: String(neu.neuerVorgang).slice(0, 120), absender: alt.haendler, vertragId: alt.vertragId || '' });
+    alt.vorgangId = vg.id;
+  }
+  if (alt.typ === 'schreiben') {
+    if (!alt.schreiben) alt.schreiben = { betreff: alt.haendler, kurzfassung: '', aktenzeichen: '', frist: '', fristArt: '', betrag: 0, richtung: 'eingang', erledigt: false };
+    alt.summe = rund_(Number(alt.schreiben.betrag) || 0);
+    if (typAlt !== 'schreiben' && !/^SV-/.test(alt.belegnr || '')) alt.belegnr = naechsteBelegnr_(String(alt.datum).slice(0, 4), 'SV');
+    delete alt.vertrag;
+  } else if (typAlt === 'schreiben' && alt.typ === 'rechnung' && /^SV-/.test(alt.belegnr || '')) alt.belegnr = naechsteBelegnr_(String(alt.datum).slice(0, 4));
   if (alt.typ === 'vertrag' && alt.vertrag) {
     if (JSON.stringify(alt.vertrag) !== vAlt) { delete alt.vertrag.mail30; delete alt.vertrag.mail7; }
     if (alt.vertrag.beitrag) alt.summe = rund_(Number(alt.vertrag.beitrag) || 0);
     if (typAlt !== 'vertrag' && /^RE-/.test(alt.belegnr || '')) alt.belegnr = naechsteVertragsnr_();
   }
-  if (alt.fileId && (datumAlt !== alt.datum || haendlerAlt !== alt.haendler || summeAlt !== alt.summe || typAlt !== alt.typ || JSON.stringify(alt.vertrag || {}) !== vAlt)) {
+  if (alt.vorgangId) vorgangBeruehrt_(alt.vorgangId);
+  if (alt.fileId && (datumAlt !== alt.datum || haendlerAlt !== alt.haendler || summeAlt !== alt.summe || typAlt !== alt.typ || JSON.stringify(alt.vertrag || {}) !== vAlt || alt.typ === 'schreiben')) {
     try { ablegen_(DriveApp.getFileById(alt.fileId), alt); } catch (e) { console.warn(e); }
   }
   speichern_(alt);
@@ -666,11 +753,13 @@ function neuErkennen_(id) {
   if (!b || !b.fileId) throw new Error('Beleg/Datei nicht gefunden');
   const file = DriveApp.getFileById(b.fileId);
   const ki = erkennen_(file.getBlob());
-  const behalten = { id: b.id, belegnr: b.belegnr, fileId: b.fileId, mime: b.mime, previewId: b.previewId, erfasst: b.erfasst, quelle: b.quelle, notiz: b.notiz, favorit: b.favorit };
+  const behalten = { id: b.id, belegnr: b.belegnr, fileId: b.fileId, mime: b.mime, previewId: b.previewId, erfasst: b.erfasst, quelle: b.quelle, notiz: b.notiz, favorit: b.favorit, mail: b.mail, vorgangId: b.vorgangId };
   if (/^\d{4}-\d{2}-\d{2}$/.test(ki.datum || '')) b.datum = ki.datum;
   uebernehmeKi_(b, ki);
   Object.keys(behalten).forEach(k => { b[k] = behalten[k]; });
-  if (b.typ === 'vertrag' && /^RE-/.test(b.belegnr)) b.belegnr = naechsteVertragsnr_();
+  if (b.typ === 'vertrag' && !/^VT-/.test(b.belegnr)) b.belegnr = naechsteVertragsnr_();
+  if (b.typ === 'schreiben' && !/^SV-/.test(b.belegnr)) b.belegnr = naechsteBelegnr_(String(b.datum).slice(0, 4), 'SV');
+  if (!b.vorgangId) vorgangZuordnen_(b, ki);
   delete b.fehler;
   if (b.typ === 'rechnung' && (ki.belegtyp === 'vertragsrechnung' || ki.belegtyp === 'abrechnung') && !b.vertragId) { ablegen_(file, b); vertragVerknuepfen_(b, ki); return finde_(b.id); }
   ablegen_(file, b);
@@ -697,6 +786,7 @@ function loeschen_(id) {
 function garantieErinnerung() {
   if (P.getProperty('MAIL_REMINDER') !== 'true') return;
   try { vertragsErinnerung_(); } catch (e) { console.error('Vertragserinnerung: ' + e); }
+  try { fristErinnerung_(); } catch (e) { console.error('Fristerinnerung: ' + e); }
   const heute = new Date();
   const grenze = new Date(heute.getTime() + 30 * 864e5);
   const fmt = d => Utilities.formatDate(d, 'Europe/Berlin', 'yyyy-MM-dd');
@@ -751,6 +841,204 @@ function vertragsErinnerung_() {
     '\n\nFristen wurden aus den Unterlagen gelesen oder angenommen – im Zweifel im Vertrag nachsehen.\n\n– Deine Rechnungsablage');
 }
 
+/** Fristen aus Schreiben (Widerspruch, Zahlung, Rückmeldung): Mail 7 Tage und 1 Tag vorher. */
+function fristErinnerung_() {
+  const heute = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
+  const tageBis = iso => Math.round((new Date(iso + 'T12:00:00Z') - new Date(heute + 'T12:00:00Z')) / 864e5);
+  const vg = {}; vorgaenge_().forEach(v => { vg[v.id] = v; });
+  const zeilen = [];
+  alle_().forEach(b => {
+    const w = b.schreiben;
+    if (b.typ !== 'schreiben' || !w || !w.frist || w.erledigt) return;
+    if (b.vorgangId && vg[b.vorgangId] && vg[b.vorgangId].status === 'erledigt') return;
+    const t = tageBis(w.frist);
+    if (t < 0 || t > 7) return;
+    const stufe = t <= 1 ? 'mail1' : 'mail7';
+    if (w[stufe] === w.frist) return;
+    w[stufe] = w.frist; if (stufe === 'mail1') w.mail7 = w.frist;
+    speichern_(b);
+    zeilen.push('• ' + (w.fristArt || 'Frist') + ' bis ' + datumDE_(w.frist) + (t === 0 ? ' (HEUTE)' : ' (in ' + t + ' Tag' + (t === 1 ? '' : 'en') + ')') +
+      '\n  ' + b.haendler + ': ' + (w.betreff || '') + (w.betrag ? ' – ' + w.betrag.toFixed(2).replace('.', ',') + ' €' : '') +
+      (b.vorgangId && vg[b.vorgangId] ? '\n  Vorgang: ' + vg[b.vorgangId].titel : '') +
+      (b.fileId ? '\n  Schreiben: https://drive.google.com/file/d/' + b.fileId + '/view' : ''));
+  });
+  if (!zeilen.length) return;
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Belege: ' + zeilen.length + ' Frist(en) aus deinem Schriftverkehr',
+    'Diese Fristen laufen bald ab:\n\n' + zeilen.join('\n\n') + '\n\nIn der App unter Ablage → Vorgänge als erledigt markieren, dann kommt keine Erinnerung mehr.\n\n– Deine Rechnungsablage');
+}
+
+/* ================================================================== */
+/*  Vorgänge (digitale Akten)                                         */
+/* ================================================================== */
+
+function vorgangsBlatt_() {
+  const ss = SpreadsheetApp.openById(P.getProperty('DB_ID'));
+  let sh = ss.getSheetByName('Vorgaenge');
+  if (!sh) {
+    sh = ss.insertSheet('Vorgaenge');
+    sh.getRange(1, 1, 1, 5).setValues([['id', 'nr', 'titel', 'status', 'json']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function vorgaenge_() {
+  const sh = vorgangsBlatt_();
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 5, n, 1).getValues().map(r => { try { return JSON.parse(r[0]); } catch (e) { return null; } }).filter(Boolean);
+}
+
+function vorgangSpeichern_(v) {
+  const sh = vorgangsBlatt_();
+  let alt = v.id ? vorgaenge_().filter(x => x.id === v.id)[0] : null;
+  if (!alt) {
+    const lock = LockService.getUserLock(); lock.waitLock(20000);
+    let nr;
+    try { const c = Number(P.getProperty('CNT_VG') || 0) + 1; P.setProperty('CNT_VG', String(c)); nr = 'VG-' + ('000' + c).slice(-4); }
+    finally { lock.releaseLock(); }
+    alt = { id: 'v' + Utilities.getUuid().replace(/-/g, '').slice(0, 11), nr: nr, titel: 'Neuer Vorgang', absender: '', status: 'offen',
+      vertragId: '', notiz: '', stichworte: '', erstellt: new Date().toISOString() };
+  }
+  ['titel', 'absender', 'status', 'vertragId', 'notiz', 'stichworte'].forEach(f => { if (v[f] !== undefined) alt[f] = v[f]; });
+  alt.geaendert = new Date().toISOString();
+  const row = [alt.id, alt.nr, alt.titel, alt.status, JSON.stringify(alt)];
+  const r = zeile_(sh, alt.id);
+  if (r > 0) sh.getRange(r, 1, 1, 5).setValues([row]); else sh.appendRow(row);
+  return alt;
+}
+
+function vorgangBeruehrt_(id) {
+  const v = vorgaenge_().filter(x => x.id === id)[0];
+  if (v) vorgangSpeichern_({ id: v.id, status: v.status === 'erledigt' ? 'erledigt' : 'offen' });
+}
+
+function vorgangLoeschen_(id) {
+  const sh = vorgangsBlatt_();
+  const r = zeile_(sh, id); if (r > 0) sh.deleteRow(r);
+  alle_().filter(b => b.vorgangId === id).forEach(b => { delete b.vorgangId; speichern_(b); });
+}
+
+/** Ordnet einen Beleg nach dem Vorschlag der KI einem Vorgang zu (oder legt einen an). */
+function vorgangZuordnen_(b, ki) {
+  const z = ki.vorgang || {};
+  const offen = vorgaenge_();
+  let vg = z.id ? offen.filter(v => v.id === z.id)[0] : null;
+  if (!vg && z.id) vg = offen.filter(v => v.nr === z.id)[0];
+  const darfNeu = b.typ === 'schreiben' || !!b.abrechnung;
+  if (!vg && darfNeu && z.neuTitel) {
+    vg = vorgangSpeichern_({ titel: String(z.neuTitel).slice(0, 120), absender: b.haendler, vertragId: b.vertragId || '',
+      stichworte: [b.schreiben && b.schreiben.aktenzeichen, b.abrechnung && b.abrechnung.art].filter(Boolean).join(' ') });
+  }
+  if (!vg) return;
+  b.vorgangId = vg.id;
+  if (vg.status === 'erledigt' && b.typ === 'schreiben' && b.schreiben && b.schreiben.richtung === 'eingang') vorgangSpeichern_({ id: vg.id, status: 'offen' });
+  else vorgangBeruehrt_(vg.id);
+  speichern_(b);
+}
+
+/** Kurzliste der Vorgänge für die KI (die neuesten zuerst). */
+function vorgangListeFuerKi_() {
+  return vorgaenge_().sort((a, c) => String(c.geaendert || '').localeCompare(String(a.geaendert || ''))).slice(0, 80)
+    .map(v => v.id + ' | ' + v.titel + ' | ' + (v.absender || '') + ' | ' + v.status + (v.stichworte ? ' | ' + v.stichworte : '')).join('\n');
+}
+
+/* ================================================================== */
+/*  Mail-Import (Gmail)                                               */
+/* ================================================================== */
+
+function gmailLabel_(name) { return GmailApp.getUserLabelByName(name) || GmailApp.createLabel(name); }
+
+/**
+ * Holt weitergeleitete Mails (an/von MAIL_ADRESSE) oder von Hand mit „Belege“ markierte Mails,
+ * filtert Werbung per Stichwort-Vorprüfung + KI, legt wichtige Anhänge (oder den Mailtext als PDF)
+ * in den Eingang und verschiebt die Mail danach in den Papierkorb (bzw. archiviert sie).
+ */
+function mailImport_(max) {
+  const adr = (MAIL_ADRESSE || P.getProperty('MAIL_ADRESSE') || '').trim().toLowerCase();
+  gmailLabel_('Belege');
+  const erledigt = gmailLabel_('Belege/geprueft');
+  const teile = ['label:belege'];
+  if (adr) teile.push('to:(' + adr + ')', 'from:(' + adr + ')');
+  const q = '(' + teile.join(' OR ') + ') -label:belege-geprueft -in:trash -in:spam newer_than:120d';
+  const threads = GmailApp.search(q, 0, max || 25);
+  const inbox = DriveApp.getFolderById(P.getProperty('INBOX_ID'));
+  const start = Date.now();
+  const st = { geprueft: 0, importiert: 0, werbung: 0, zeit: new Date().toISOString() };
+  for (const th of threads) {
+    if (Date.now() - start > 150000) break;
+    let fehler = false;
+    for (const m of th.getMessages()) {
+      try {
+        const r = mailPruefen_(m, inbox);
+        st.geprueft++; st.importiert += r.importiert; if (!r.relevant) st.werbung++;
+      } catch (e) { console.error('Mail ' + m.getSubject() + ': ' + e); fehler = true; }
+    }
+    if (fehler) continue;                     // beim nächsten Lauf erneut versuchen
+    th.addLabel(erledigt);
+    const weitergeleitet = adr && th.getMessages().some(m => (m.getTo() + ' ' + m.getFrom()).toLowerCase().indexOf(adr) >= 0);
+    if (weitergeleitet && MAIL_LOESCHEN) th.moveToTrash(); else th.moveToArchive();
+  }
+  const alt = (() => { try { return JSON.parse(P.getProperty('MAIL_LAST') || '{}'); } catch (e) { return {}; } })();
+  st.gesamtImportiert = (alt.gesamtImportiert || 0) + st.importiert;
+  st.gesamtGeprueft = (alt.gesamtGeprueft || 0) + st.geprueft;
+  if (st.geprueft || !alt.zeit) P.setProperty('MAIL_LAST', JSON.stringify(st));
+  return st;
+}
+
+function mailPruefen_(m, inbox) {
+  const von = m.getFrom(), betreff = m.getSubject() || '';
+  const text = (m.getPlainBody() || '').replace(/\s+/g, ' ').slice(0, 6000);
+  const anh = m.getAttachments({ includeInlineImages: false }).filter(a => {
+    const t = a.getContentType(), g = a.getSize();
+    return (t === 'application/pdf' || (t.indexOf('image/') === 0 && g > 40000)) && g < 15 * 1024 * 1024;
+  });
+  // 1. Vorprüfung ohne KI: keine Anhänge und keine typischen Wörter → Werbung/Info
+  if (!anh.length && !MAIL_STICHWORTE.test(betreff + ' ' + text.slice(0, 3000))) return { relevant: false, importiert: 0 };
+  // 2. KI entscheidet
+  const k = mailKlassifizieren_(von, betreff, text, anh.map(a => a.getName()));
+  if (!k.relevant) return { relevant: false, importiert: 0 };
+  let n = 0;
+  const wahl = (k.anhaenge || []).map(String);
+  const beschreibung = ('MAIL|' + von.replace(/\|/g, '/') + '|' + betreff).slice(0, 480);
+  anh.forEach(a => {
+    if (wahl.length && wahl.indexOf(a.getName()) < 0) return;    // AGB, Widerrufsbelehrung usw. weglassen
+    const f = inbox.createFile(a.copyBlob().setName(a.getName() || 'Anhang.pdf'));
+    f.setDescription(beschreibung); n++;
+  });
+  if (!n && (k.mailtextAlsBeleg || !anh.length)) {
+    const html = '<html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;font-size:11pt}</style></head><body>' +
+      '<p style="color:#666;font-size:9pt">Von: ' + escHtml_(von) + '<br>Datum: ' + m.getDate().toLocaleString('de-DE') + '<br>Betreff: ' + escHtml_(betreff) + '</p><hr>' +
+      (m.getBody() || escHtml_(text)) + '</body></html>';
+    const pdf = Utilities.newBlob(html, 'text/html', 'mail.html').getAs('application/pdf').setName('Mail_' + betreff.replace(/[^\wäöüÄÖÜß\- ]+/g, '').slice(0, 60) + '.pdf');
+    const f = inbox.createFile(pdf); f.setDescription(beschreibung); n++;
+  }
+  return { relevant: true, importiert: n };
+}
+
+function escHtml_(s) { return String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+
+function mailKlassifizieren_(von, betreff, text, anhaenge) {
+  const prompt = [
+    'Du filterst E-Mails für eine private Beleg- und Dokumentenablage. Entscheide, ob die Mail abgelegt werden soll.',
+    'RELEVANT (ablegen): Rechnungen, Quittungen, Gutschriften, Kaufbelege; Verträge, Vertragsbestätigungen, Vertragszusammenfassungen, Versicherungsscheine/Policen, Beitragsrechnungen, Preis- oder Tarifänderungen; Jahres-/Nebenkosten-/Verbrauchsabrechnungen; Kündigungsbestätigungen; Mahnungen und Zahlungsaufforderungen; Bescheide von Behörden/Finanzamt; wichtige Schreiben von Vermieter, Hausverwaltung, Versicherung, Bank, Arbeitgeber, Hochschule mit Inhalt oder Handlungsbedarf.',
+    'NICHT RELEVANT: Werbung, Newsletter, Angebote, Gutscheine, Umfragen, Bewertungsanfragen, Versand-/Lieferbenachrichtigungen, Passwort-/Login-/Sicherheitscodes, Kontoauszugs-Hinweise ohne Inhalt, Spendenaufrufe, soziale Netzwerke, private Unterhaltungen. Eine reine Bestellbestätigung nur dann, wenn sie Preise enthält und erkennbar keine separate Rechnung folgt.',
+    'anhaenge: Namen der Anhänge, die abgelegt werden sollen (keine AGB, Widerrufsbelehrungen, Datenschutzhinweise, Logos). Leer, wenn keiner passt.',
+    'mailtextAlsBeleg: true, wenn die Rechnung/das Schreiben selbst im Mailtext steht und kein passender Anhang da ist.',
+    '',
+    'Von: ' + von, 'Betreff: ' + betreff, 'Anhänge: ' + (anhaenge.join(', ') || 'keine'), 'Text: ' + text.slice(0, 5000)
+  ].join('\n');
+  const schema = { type: 'OBJECT', properties: {
+    relevant: { type: 'BOOLEAN' }, art: { type: 'STRING', enum: ['rechnung', 'vertrag', 'abrechnung', 'schreiben', 'werbung', 'info', 'sonstiges'] },
+    anhaenge: { type: 'ARRAY', items: { type: 'STRING' } }, mailtextAlsBeleg: { type: 'BOOLEAN' }, grund: { type: 'STRING' }
+  }, required: ['relevant', 'art'] };
+  const txt = gemini_({ contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema } }, true);
+  const r = jsonAus_(txt);
+  if (r.art === 'werbung' || r.art === 'info') r.relevant = false;
+  return r;
+}
+
 function intervallText_(m) { return ({ 0: 'einmalig', 1: 'monatlich', 3: 'vierteljährlich', 6: 'halbjährlich', 12: 'jährlich' })[Number(m)] || 'monatlich'; }
 function datumDE_(iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : ''; }
 
@@ -758,7 +1046,7 @@ function datumDE_(iso) { return iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) +
 /*  Gemini                                                            */
 /* ================================================================== */
 
-function erkennen_(blob) {
+function erkennen_(blob, mail) {
   const mime = blob.getContentType();
   if (blob.getBytes().length > 18 * 1024 * 1024) throw new Error('Datei zu groß (max. 18 MB)');
   const regeln = regeln_();
@@ -782,10 +1070,11 @@ function erkennen_(blob) {
     '- steuer: "35a" bei Handwerkerleistungen/haushaltsnahen Dienstleistungen mit ausgewiesenen Arbeitskosten (dann arbeitskosten = Lohnanteil brutto), "arbeitsmittel" bei eindeutig beruflichen Arbeitsmitteln, "studium" bei Fachliteratur/Studienbedarf, sonst "".',
     '  Bei Nebenkosten-/Betriebskostenabrechnungen: haushaltsnahe Dienstleistungen und Handwerkerleistungen (Hausmeister, Treppenhausreinigung, Gartenpflege, Winterdienst, Schornsteinfeger, Wartung) → steuer "35a", arbeitskosten = dein Anteil an diesen Kosten (oft als §35a-Bescheinigung ausgewiesen).',
     '',
-    'BELEGTYP – belegtyp ist genau einer von:',
+    'BELEGTYP – belegtyp ist genau einer von (Reihenfolge der Prüfung: abrechnung, vertrag, vertragsrechnung, rechnung, schreiben):',
     '- "rechnung": normaler Kauf, Kassenbon, Handwerkerrechnung, Online-Bestellung.',
     '- "vertrag": Vertragsdokument, Auftragsbestätigung, Versicherungsschein/Police, Vertragszusammenfassung, Tarif-/Preisblatt, Beitragsrechnung mit Vertragsbeginn. Dann vertrag ausfüllen.',
     '- "vertragsrechnung": regelmäßige Rechnung zu einem laufenden Vertrag (Handy-/Internetrechnung, Strom-/Gasabschlag, Versicherungsbeitrag, Abo). summe = Rechnungsbetrag; vertrag mit den erkennbaren Vertragsdaten ausfüllen (vertragsnr, kundennr, art, tarif, beitrag, Mindestlaufzeit-Ende falls angegeben).',
+    '- "schreiben": Brief/Schreiben ohne eigentliche Rechnung: Hausverwaltung/Vermieter, Behörde, Finanzamt-Bescheid, Versicherung (Schadenfall), Bank, Mahnung, Kündigungsbestätigung, Widerspruch, eigene Briefe. Dann schreiben ausfüllen: betreff (kurz, sachlich), kurzfassung (1–2 Sätze: worum geht es, was wird verlangt), aktenzeichen/Zeichen falls vorhanden, frist (JJJJ-MM-TT, z. B. Zahlungsziel, Widerspruchsfrist, Rückmeldefrist), fristArt (z. B. "Zahlung", "Widerspruch", "Rückmeldung"), betrag (geforderter Betrag oder 0), richtung ("eingang" an den Nutzer, "ausgang" vom Nutzer). haendler = Absender (bei richtung ausgang: Empfänger). summe = betrag. positionen = [].',
     '- "abrechnung": Jahres-/Schlussabrechnung (Nebenkosten-/Betriebskostenabrechnung, Strom-/Gas-/Wasser-/Heizkostenabrechnung). summe = Nachzahlung als positive Zahl bzw. Guthaben als NEGATIVE Zahl. abrechnung ausfüllen; vertrag.vertragsnr/kundennr/art soweit erkennbar (bei Nebenkosten art "Miete").',
     '',
     'VERTRAG (bei vertrag/vertragsrechnung/abrechnung):',
@@ -797,6 +1086,12 @@ function erkennen_(blob) {
     '- Steht etwas nicht im Dokument, nimm die in Deutschland üblichen Regeln an und nenne das in annahmen: Mobilfunk/Internet/Strom/Gas/Abos nach der Mindestlaufzeit verlaengerungMonate 0 und Frist 30 Tage; Versicherungen Verlängerung 12 Monate und Frist 90 Tage zum Ende des Versicherungsjahres; Miete unbefristet, Frist 90 Tage.',
     '',
     'ABRECHNUNG: art (Nebenkosten, Strom, Gas, Wasser, Heizung), zeitraumVon, zeitraumBis, gesamtkosten (dein Anteil), vorauszahlungen (bereits gezahlt), ergebnis (Nachzahlung positiv, Guthaben negativ), neuerAbschlag (neuer monatlicher Abschlag/Vorauszahlung) und abschlagAb.',
+    '',
+    'VORGANG: Zusammengehörige Dokumente bilden einen Vorgang (Akte), z. B. Nebenkostenabrechnung → Widerspruch → Antwort der Hausverwaltung. Bestehende Vorgänge (id | titel | absender | status | stichworte):',
+    vorgangListeFuerKi_() || '(noch keine)',
+    'vorgang.id = id eines bestehenden Vorgangs, wenn das Dokument eindeutig dazugehört (gleicher Absender UND gleiches Thema/Aktenzeichen/Abrechnungsjahr). Sonst leer.',
+    'vorgang.neuTitel = nur bei schreiben oder abrechnung ohne passenden Vorgang: kurzer Titel "<Thema> – <Absender>", z. B. "Nebenkostenabrechnung 2025 – Wohnungsgenossenschaft". Sonst leer.',
+    mail ? 'Das Dokument kam per E-Mail. Von: ' + mail.von + ' · Betreff: ' + mail.betreff : '',
     '',
     '- unsicher = true, wenn der Beleg schwer lesbar ist oder wichtige Angaben fehlen; hinweis = kurzer Grund.',
     'Antworte nur mit JSON nach dem Schema.'
@@ -821,7 +1116,12 @@ function erkennen_(blob) {
       },
       steuer: { type: 'STRING', enum: STEUER }, arbeitskosten: { type: 'NUMBER' },
       unsicher: { type: 'BOOLEAN' }, hinweis: { type: 'STRING' },
-      belegtyp: { type: 'STRING', enum: ['rechnung', 'vertrag', 'vertragsrechnung', 'abrechnung'] },
+      belegtyp: { type: 'STRING', enum: ['rechnung', 'vertrag', 'vertragsrechnung', 'abrechnung', 'schreiben'] },
+      schreiben: { type: 'OBJECT', properties: {
+        betreff: { type: 'STRING' }, kurzfassung: { type: 'STRING' }, aktenzeichen: { type: 'STRING' }, frist: { type: 'STRING' },
+        fristArt: { type: 'STRING' }, betrag: { type: 'NUMBER' }, richtung: { type: 'STRING', enum: ['eingang', 'ausgang'] }
+      } },
+      vorgang: { type: 'OBJECT', properties: { id: { type: 'STRING' }, neuTitel: { type: 'STRING' } } },
       vertrag: { type: 'OBJECT', properties: {
         art: { type: 'STRING', enum: Object.keys(VERTRAGSARTEN) }, vertragsnr: { type: 'STRING' }, kundennr: { type: 'STRING' },
         tarif: { type: 'STRING' }, beitrag: { type: 'NUMBER' }, intervallMonate: { type: 'INTEGER' },

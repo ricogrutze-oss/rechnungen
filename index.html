@@ -108,6 +108,12 @@ table.j tfoot td{font-weight:700;border-bottom:0}
 .vc .e{grid-row:1/4;width:44px;height:44px;border-radius:50%;background:var(--tb-panel2);display:flex;align-items:center;justify-content:center;font-size:22px}
 .vc b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vc .am{font-weight:700;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .vc small{color:var(--tb-dim);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vc .bd{grid-column:2/4}.vc .bd .badge{margin-left:0}
+.tl{position:relative;padding-left:22px;margin-top:8px}
+.tl:before{content:'';position:absolute;left:8px;top:6px;bottom:6px;width:2px;background:var(--tb-edge2)}
+.tl .it{position:relative;padding:8px 0 12px;cursor:pointer}
+.tl .it:before{content:'';position:absolute;left:-19px;top:13px;width:10px;height:10px;border-radius:50%;background:var(--tb-acc);border:2px solid var(--tb-sheet)}
+.tl .it.aus:before{background:var(--tb-blue)}
+.tl .it b{display:block;font-size:14.5px}.tl .it small{color:var(--tb-dim);font-size:12.5px}.tl .it p{margin:3px 0 0;font-size:13.5px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tb-green);margin-right:4px}.dot.pruefen{background:var(--tb-orange)}.dot.fehler{background:var(--tb-red)}
 /* Detail */
 .prev{margin:0 -16px 8px;background:var(--tb-panel2);min-height:120px;display:flex;align-items:center;justify-content:center;max-height:60vh;overflow:hidden}
@@ -333,7 +339,13 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
   <!-- JOURNAL -->
   <section class="view" id="v-journal">
-    <div class="seg" id="jSeg" style="margin-top:12px"><button data-j="belege" class="on">Belegjournal</button><button data-j="vertraege">Verträge</button></div>
+    <div class="seg" id="jSeg" style="margin-top:12px"><button data-j="belege" class="on">Belegjournal</button><button data-j="vertraege">Verträge</button><button data-j="vorgaenge">Vorgänge</button></div>
+    <section id="jVorgaenge" hidden>
+      <div class="filt" style="margin:12px 0 4px"><select class="igIn" id="vgFilt"><option value="offen">Offene Vorgänge</option><option value="alle">Alle Vorgänge</option><option value="erledigt">Erledigt</option></select>
+        <button class="igSecBtn" id="vgNeu" style="flex:0 0 auto">+ Neuer Vorgang</button></div>
+      <div id="vgList"></div>
+      <p class="igMut">Schreiben, Abrechnungen und Rechnungen, die zusammengehören, ordnet die KI automatisch einem Vorgang zu – z. B. Nebenkostenabrechnung → Widerspruch → Antwort. Fristen kommen 7 Tage und 1 Tag vorher per Mail.</p>
+    </section>
     <section id="jVertraege" hidden>
       <div class="hero"><div class="v" id="vMon">0 €</div><div class="s" id="vSub"></div></div>
       <div class="kpis" id="vKpi"></div>
@@ -374,6 +386,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
     <button class="bigopt" id="opGal"><span class="i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8 8.5"/></svg></span><span>Aus der Galerie<small>Ein oder mehrere Fotos</small></span></button>
     <button class="bigopt" id="opPdf"><span class="i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M15 3.5v4h4"/></svg></span><span>PDF hochladen<small>Rechnungen aus E-Mails (z. B. Web.de, Amazon)</small></span></button>
     <button class="bigopt" id="opDrive"><span class="i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5h8l5 9-4 7.5H7l-4-7.5z"/><path d="M8 3.5l9 16.5M16 3.5L7 20M3 12.5h18"/></svg></span><span>Drive-Eingang jetzt prüfen<small id="opDriveSub">Scans aus der Drive-App im Ordner „00_Eingang“</small></span></button>
+    <button class="bigopt" id="opMail" hidden><span class="i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg></span><span>E-Mails jetzt abholen<small>Rechnungen und Schreiben aus dem Postfach</small></span></button>
     <p class="igMut dropHint" style="margin-top:10px">Am PC: Dateien einfach ins Fenster ziehen (PDF oder Fotos).</p>
   </div>
   <div id="scanPages" hidden>
@@ -385,6 +398,9 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   <input type="file" id="fGal" accept="image/*" multiple>
   <input type="file" id="fPdf" accept="application/pdf,image/*">
 </div></div>
+
+<!-- Vorgang -->
+<div class="igSheet" id="vgSheet"><div class="box" id="vgBox"></div></div>
 
 <!-- Detail -->
 <div class="igSheet" id="detSheet"><div class="box" id="detBox"></div></div>
@@ -402,6 +418,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   <section class="igSec" style="margin-top:14px"><h2>Gelernte Zuordnungen</h2>
     <div class="igMut" style="margin-bottom:6px">Wenn du beim Bearbeiten „Kategorie für diesen Händler merken“ anhakst, landen künftige Belege dieses Händlers automatisch dort.</div>
     <div id="sRules"></div></section>
+  <section class="igSec"><h2>E-Mail-Import</h2><div id="sMail"></div></section>
   <section class="igSec"><h2>Daten</h2>
     <div class="btns"><button class="igSecBtn" id="sReload">Alles neu laden</button><button class="igSecBtn" id="sClear">Zwischenspeicher leeren</button></div>
     <p class="igMut">Belege, Journal und Bilder liegen in deinem Google Drive. Auf dem Gerät wird nur ein Zwischenspeicher für schnelle Anzeige und Offline-Nutzung gehalten. <span style="opacity:.6" id="sVer"></span></p></section>
@@ -411,7 +428,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v1.1';
+const APP_VER = 'v1.2';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -457,7 +474,7 @@ const idb = (() => {
 /* ---------- Zustand ---------- */
 let CFG = {};
 try { CFG = JSON.parse(localStorage.getItem('belege-cfg') || '{}'); } catch (e) {}
-let DATA = { belege: [], config: { kategorien: Object.keys(KAT), regeln: {} } };
+let DATA = { belege: [], vorgaenge: [], config: { kategorien: Object.keys(KAT), regeln: {} } };
 const THUMBS = {};
 const S = { view: 'feed', grid: false, filter: '', shown: 24, pending: [], dMode: 'monat', dDate: new Date(), jSort: ['datum', -1], syncing: false };
 
@@ -488,6 +505,7 @@ function msg(id, html, cls) {
 
 async function setData(d) {
   if (d.belege) DATA.belege = d.belege;
+  if (d.vorgaenge) DATA.vorgaenge = d.vorgaenge;
   if (d.config) DATA.config = Object.assign({}, DATA.config, d.config);
   await idb.set('data', DATA);
   renderAll();
@@ -509,6 +527,16 @@ async function sync(silent) {
   } finally {
     S.syncing = false; $('#btnSync').style.animation = '';
   }
+}
+
+async function mailJetzt() {
+  closeSheets();
+  msg('mail', '<span class="spin"></span>Postfach wird geprüft und neue Dokumente erkannt …');
+  try {
+    const j = await api('mail'); await setData(j); msg('mail', '');
+    const m = j.mail || {};
+    toast((m.geprueft || 0) + ' Mails geprüft · ' + (m.importiert || 0) + ' abgelegt · ' + (m.werbung || 0) + ' aussortiert', 4500);
+  } catch (e) { msg('mail', esc(e.message), 'err'); }
 }
 
 async function driveCheck(n) {
@@ -583,9 +611,18 @@ function vertragStatus(b) {
   return Object.assign(t, { txt: 'Laufzeit unbekannt', cls: 'w', aktiv: true });
 }
 const istVertrag = b => b.typ === 'vertrag';
-const istAusgabe = b => b.typ !== 'vertrag' && b.status !== 'fehler';
+const istSchreiben = b => b.typ === 'schreiben';
+const istAusgabe = b => b.typ !== 'vertrag' && b.typ !== 'schreiben' && b.status !== 'fehler';
+const vorgangVon = b => b && b.vorgangId ? (DATA.vorgaenge || []).find(v => v.id === b.vorgangId) : null;
+function fristInfo(b) {
+  const w = b.schreiben || {};
+  if (!w.frist || w.erledigt) return null;
+  const vg = vorgangVon(b); if (vg && vg.status === 'erledigt') return null;
+  const d = tageBis(w.frist);
+  return { tage: d, cls: d < 0 ? '' : d <= 7 ? 'r' : 'w', txt: (w.fristArt || 'Frist') + (d < 0 ? ' abgelaufen ' : ' bis ') + dDE(w.frist) };
+}
 const proMonat = v => { const i = Number(v.intervallMonate); return i > 0 ? (Number(v.beitrag) || 0) / i : 0; };
-function belegEmoji(b) { return istVertrag(b) ? (VART[(b.vertrag || {}).art] || '📄') : (KAT[b.kategorie] || '📦'); }
+function belegEmoji(b) { return istVertrag(b) ? (VART[(b.vertrag || {}).art] || '📄') : istSchreiben(b) ? ((b.schreiben || {}).richtung === 'ausgang' ? '📤' : '✉️') : (KAT[b.kategorie] || '📦'); }
 
 function relDatum(s) {
   if (!s) return '';
@@ -638,8 +675,9 @@ function setThumbs(ids) {
 
 /* ---------- FEED ---------- */
 function renderStories() {
-  const cnt = {}; let pr = 0, gar = 0, vt = 0, vtBald = 0;
+  const cnt = {}; let pr = 0, gar = 0, vt = 0, vtBald = 0, post = 0, postFrist = 0;
   DATA.belege.forEach(b => {
+    if (istSchreiben(b)) { post++; const f = fristInfo(b); if (f && f.cls === 'r') postFrist++; if (b.status !== 'ok') pr++; return; }
     if (istVertrag(b)) { vt++; const s = vertragStatus(b); if (s.cls === 'r') vtBald++; if (b.status !== 'ok') pr++; return; }
     cnt[b.kategorie] = (cnt[b.kategorie] || 0) + 1;
     if (b.status !== 'ok') pr++;
@@ -649,6 +687,7 @@ function renderStories() {
   let h = st('', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M9 12h7M9 15.5h7"/></svg>', 'Alle');
   if (pr) h += st('!pruefen', '⚠️<i class="cnt">' + pr + '</i>', 'Prüfen', ' warn');
   if (gar) h += st('!garantie', '🛡️<i class="cnt">' + gar + '</i>', 'Garantie');
+  if (post) h += st('!post', '✉️' + (postFrist ? '<i class="cnt">' + postFrist + '</i>' : ''), 'Post');
   if (vt) h += st('!vertrag', '📄' + (vtBald ? '<i class="cnt">' + vtBald + '</i>' : ''), 'Verträge');
   h += st('!fav', '❤️', 'Favoriten');
   Object.keys(KAT).filter(k => cnt[k]).sort((a, b) => cnt[b] - cnt[a]).forEach(k => { h += st(k, KAT[k], k.replace('/Baumarkt', '').replace('/Energie', '')); });
@@ -663,6 +702,8 @@ function feedListe() {
     if (f === '!fav') return b.favorit;
     if (f === '!garantie') { const g = garStatus(b); return g && g.cls === 'r'; }
     if (f === '!vertrag') return istVertrag(b) || !!b.vertragId;
+    if (f === '!post') return istSchreiben(b);
+    if (f.startsWith('#')) return b.vorgangId === f.slice(1);
     if (f.startsWith('@')) { const [m, k] = f.slice(1).split('|'); return istAusgabe(b) && (b.datum || '').startsWith(m) && (!k || anteile(b)[k]); }
     return b.kategorie === f || (b.positionen || []).some(p => p.kategorie === f);
   });
@@ -670,6 +711,7 @@ function feedListe() {
 
 function cardHtml(b) {
   if (istVertrag(b)) return vertragCard(b);
+  if (istSchreiben(b)) return schreibenCard(b);
   const e = KAT[b.kategorie] || '📦';
   const ab = b.abrechnung;
   const vtr = b.vertragId ? DATA.belege.find(x => x.id === b.vertragId) : null;
@@ -689,12 +731,14 @@ function cardHtml(b) {
     (b.steuer ? '<span class="badge">§ ' + esc(b.steuer === '35a' ? '35a' : b.steuer === 'arbeitsmittel' ? 'Beruf' : 'Studium') + '</span>' : '') +
     (g ? '<span class="badge ' + g.cls + '">🛡 ' + esc(g.txt) + '</span>' : '') +
     (ab ? '<span class="badge ' + (b.summe < 0 ? 'g' : 'w') + '">' + (b.summe < 0 ? 'Guthaben' : 'Nachzahlung') + '</span>' : '') +
-    (vtr ? '<span class="badge">' + (VART[(vtr.vertrag || {}).art] || '📄') + ' ' + esc(vtr.belegnr) + '</span>' : '') + '</div>' +
+    (vtr ? '<span class="badge">' + (VART[(vtr.vertrag || {}).art] || '📄') + ' ' + esc(vtr.belegnr) + '</span>' : '') +
+    (b.duplikatVon ? '<span class="badge r">doppelt?</span>' : '') + '</div>' +
     '<div class="cTx"><div class="sum">' + (ab ? esc(ab.art || 'Abrechnung') + ' ' + (ab.zeitraumBis ? ab.zeitraumBis.slice(0, 4) : '') + ': ' + (b.summe < 0 ? eur(-b.summe) + ' Guthaben' : eur(b.summe) + ' Nachzahlung') : eur(b.summe)) + '</div>' +
     (ab && ab.neuerAbschlag ? '<div class="cap">Neuer Abschlag ' + eur(ab.neuerAbschlag) + (ab.abschlagAb ? ' ab ' + dDE(ab.abschlagAb) : '') + '</div>' : '') +
     (cap ? '<div class="cap"><b>' + esc(b.haendler || '') + '</b> ' + esc(cap) + '</div>' : '') +
     (pos.length > 1 ? '<div class="more" data-open="' + b.id + '">Alle ' + pos.length + ' Positionen ansehen</div>' : '') +
-    '<div class="dt">' + esc(relDatum(b.datum)) + ' · ' + esc(b.belegnr || '') + '</div></div></article>';
+    (vorgangVon(b) ? '<div class="more" data-vg="' + b.vorgangId + '">📁 ' + esc(vorgangVon(b).titel) + '</div>' : '') +
+    '<div class="dt">' + esc(relDatum(b.datum)) + ' · ' + esc(b.belegnr || '') + (b.quelle === 'mail' ? ' · per Mail' : '') + '</div></div></article>';
 }
 
 function vertragCard(b) {
@@ -713,6 +757,22 @@ function vertragCard(b) {
     '<div class="cap"><b>' + esc(b.haendler || '') + '</b> ' + esc([v.tarif, v.vertragsnr ? 'Nr. ' + v.vertragsnr : ''].filter(Boolean).join(' · ')) + '</div>' +
     (rech ? '<div class="more" data-open="' + b.id + '">' + rech + ' Rechnung' + (rech > 1 ? 'en' : '') + ' zu diesem Vertrag</div>' : '') +
     '<div class="dt">' + (v.beginn ? 'Seit ' + esc(relDatum(v.beginn)) + ' · ' : '') + esc(b.belegnr || '') + '</div></div></article>';
+}
+
+function schreibenCard(b) {
+  const w = b.schreiben || {}, e = belegEmoji(b), f = fristInfo(b), vg = vorgangVon(b);
+  return '<article class="card" data-id="' + b.id + '">' +
+    '<div class="cHd"><div class="av' + (b.status !== 'ok' || (f && f.cls === 'r') ? ' pr' : '') + '"><span>' + e + '</span></div>' +
+    '<div class="nm"><b>' + esc(b.haendler || 'Schreiben') + '</b><small>' + (w.richtung === 'ausgang' ? 'Dein Schreiben' : 'Schreiben') + (w.aktenzeichen ? ' · Az. ' + esc(w.aktenzeichen) : '') + '</small></div>' +
+    '<button class="igBtn" data-open="' + b.id + '" title="Details"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>' +
+    '<div class="cImg" data-open="' + b.id + '" data-th="' + b.id + '"><div class="tile"><div class="em">' + e + '</div><div class="am" style="font-size:22px;line-height:1.25">' + esc(w.betreff || 'Schreiben') + '</div><div class="hd">' + esc(b.haendler || '') + '</div></div></div>' +
+    '<div class="cAct"><button class="igBtn' + (b.favorit ? ' on' : '') + '" data-fav="' + b.id + '" title="Favorit">' + herz(b.favorit) + '</button>' +
+    (b.fileId ? '<button class="igBtn" data-orig="' + b.id + '" title="Original in Drive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>' : '') +
+    '<span class="sp"></span>' + (b.status === 'pruefen' ? '<span class="badge w">prüfen</span>' : '') +
+    (w.betrag ? '<span class="badge">' + eur(w.betrag) + '</span>' : '') + (f ? '<span class="badge ' + f.cls + '">⏰ ' + esc(f.txt) + '</span>' : '') + '</div>' +
+    '<div class="cTx"><div class="cap"><b>' + esc(b.haendler || '') + '</b> ' + esc(w.kurzfassung || '') + '</div>' +
+    (vg ? '<div class="more" data-vg="' + vg.id + '">📁 ' + esc(vg.titel) + ' · ' + DATA.belege.filter(x => x.vorgangId === vg.id).length + ' Dokumente</div>' : '') +
+    '<div class="dt">' + esc(relDatum(b.datum)) + ' · ' + esc(b.belegnr || '') + (b.quelle === 'mail' ? ' · per Mail' : '') + '</div></div></article>';
 }
 
 function herz(on) {
@@ -779,7 +839,9 @@ function suche() {
     if (!toks.length) { if (z || k) res.push({ b, score: 0, pos: null }); return; }
     const vv = b.vertrag || {}, ab = b.abrechnung || {};
     const kopf = norm([b.haendler, b.ort, b.belegnr, b.rechnungsnr, b.kategorie, b.notiz, String(b.summe).replace('.', ','), String(b.summe), dDE(b.datum),
-      istVertrag(b) ? 'vertrag ' + [vv.art, vv.tarif, vv.vertragsnr, vv.kundennr].join(' ') : '', b.abrechnung ? 'abrechnung jahresabrechnung ' + (ab.art || '') + ' nebenkosten' : ''].join(' '));
+      istVertrag(b) ? 'vertrag ' + [vv.art, vv.tarif, vv.vertragsnr, vv.kundennr].join(' ') : '',
+      istSchreiben(b) ? 'schreiben brief post ' + [b.schreiben.betreff, b.schreiben.kurzfassung, b.schreiben.aktenzeichen, b.schreiben.fristArt].join(' ') : '',
+      vorgangVon(b) ? vorgangVon(b).titel : '', b.abrechnung ? 'abrechnung jahresabrechnung ' + (ab.art || '') + ' nebenkosten' : ''].join(' '));
     let best = null, bestS = 0;
     const posL = (b.positionen || []).length ? b.positionen : [null];
     posL.forEach(p => {
@@ -971,7 +1033,7 @@ function journalListe() {
   const y = $('#jJahr').value, m = $('#jMon').value, k = $('#jKat').value, st = $('#jSt').value;
   const [f, dir] = S.jSort;
   return DATA.belege.filter(b => {
-    if (istVertrag(b)) return false;
+    if (istVertrag(b) || istSchreiben(b)) return false;
     if (y && !(b.datum || '').startsWith(y)) return false;
     if (m && (b.datum || '').slice(5, 7) !== m) return false;
     if (k && b.kategorie !== k) return false;
@@ -1015,8 +1077,71 @@ function renderVertraege() {
 function showJ(which) {
   S.jTab = which;
   $$('#jSeg button').forEach(x => x.classList.toggle('on', x.dataset.j === which));
-  $('#jBelege').hidden = which !== 'belege'; $('#jVertraege').hidden = which !== 'vertraege';
-  if (which === 'vertraege') renderVertraege(); else renderJournal();
+  $('#jBelege').hidden = which !== 'belege'; $('#jVertraege').hidden = which !== 'vertraege'; $('#jVorgaenge').hidden = which !== 'vorgaenge';
+  if (which === 'vertraege') renderVertraege(); else if (which === 'vorgaenge') renderVorgaenge(); else renderJournal();
+}
+function vgDocs(id) { return DATA.belege.filter(b => b.vorgangId === id).sort((a, c) => (a.datum || '').localeCompare(c.datum || '')); }
+function vgFrist(id) { return vgDocs(id).map(fristInfo).filter(Boolean).filter(f => f.tage >= 0).sort((a, c) => a.tage - c.tage)[0] || null; }
+function renderVorgaenge() {
+  const f = $('#vgFilt').value;
+  const l = (DATA.vorgaenge || []).filter(v => f === 'alle' || v.status === f || (f === 'offen' && v.status !== 'erledigt'))
+    .map(v => ({ v, docs: vgDocs(v.id), fr: vgFrist(v.id) }))
+    .sort((a, c) => (a.fr ? a.fr.tage : 9999) - (c.fr ? c.fr.tage : 9999) || String((c.docs[c.docs.length - 1] || {}).datum || c.v.geaendert || '').localeCompare(String((a.docs[a.docs.length - 1] || {}).datum || a.v.geaendert || '')));
+  const ohne = DATA.belege.filter(b => istSchreiben(b) && !b.vorgangId);
+  $('#vgList').innerHTML = l.map(({ v, docs, fr }) => {
+    const letzt = docs[docs.length - 1];
+    const summe = docs.filter(istAusgabe).reduce((s2, b) => s2 + (Number(b.summe) || 0), 0);
+    return '<div class="vc" data-vg="' + v.id + '"><span class="e">📁</span><b>' + esc(v.titel) + '</b><span class="am">' + docs.length + ' 📄</span>' +
+      '<small class="bd">' + esc([v.nr, v.absender, letzt ? 'zuletzt ' + dDE(letzt.datum) : ''].filter(Boolean).join(' · ')) + (summe ? ' · ' + eur(summe) : '') + '</small>' +
+      '<span class="bd">' + (v.status === 'erledigt' ? '<span class="badge g">erledigt</span>' : '<span class="badge">offen</span>') + (fr ? '<span class="badge ' + fr.cls + '">⏰ ' + esc(fr.txt) + '</span>' : '') + '</span></div>';
+  }).join('') + (ohne.length && f !== 'erledigt' ? '<div class="igH2" style="margin-top:16px">Schreiben ohne Vorgang (' + ohne.length + ')</div>' +
+    ohne.map(b => '<div class="lrow" data-open="' + b.id + '"><span>' + belegEmoji(b) + ' ' + esc(b.haendler) + ' <small>· ' + esc((b.schreiben || {}).betreff || '') + '</small></span><b>' + dDE(b.datum) + '</b></div>').join('') : '') ||
+    '<div class="empty"><div class="em">📁</div>Noch keine Vorgänge.<br>Scanne ein Schreiben (z. B. von der Hausverwaltung) – der Vorgang entsteht automatisch.</div>';
+}
+let VG = null;
+function openVorgang(id) {
+  VG = (DATA.vorgaenge || []).find(v => v.id === id); if (!VG) return;
+  renderVorgang(); openSheet('vgSheet');
+}
+function renderVorgang() {
+  const v = VG, docs = vgDocs(v.id), vt = v.vertragId ? DATA.belege.find(b => b.id === v.vertragId) : null;
+  const x = '<button class="igBtn" data-close title="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+  const ausg = docs.filter(istAusgabe).reduce((s2, b) => s2 + (Number(b.summe) || 0), 0);
+  let h = '<div class="sheetHd"><i class="grab"></i><b>📁 ' + esc(v.titel) + '</b>' + x + '</div>';
+  h += '<div class="igRow"><span>Vorgang</span><b>' + esc(v.nr) + ' · ' + (v.status === 'erledigt' ? '✅ erledigt' : 'offen') + '</b></div>' +
+    (v.absender ? '<div class="igRow"><span>Beteiligt</span><b>' + esc(v.absender) + '</b></div>' : '') +
+    (vt ? '<div class="igRow"><span>Vertrag</span><b><a href="#" data-open="' + vt.id + '" style="color:var(--tb-blue)">' + belegEmoji(vt) + ' ' + esc(vt.haendler) + ' · ' + esc(vt.belegnr) + '</a></b></div>' : '') +
+    (ausg ? '<div class="igRow"><span>Beträge im Vorgang</span><b>' + eur(ausg) + '</b></div>' : '') +
+    (v.notiz ? '<div class="igNote">' + esc(v.notiz) + '</div>' : '');
+  h += '<section class="igSec" style="margin-top:10px"><h2>Verlauf (' + docs.length + ')</h2><div class="tl">' + (docs.map(b => {
+    const w = b.schreiben || {}, f = fristInfo(b);
+    const titel = istSchreiben(b) ? (w.betreff || 'Schreiben') : istVertrag(b) ? 'Vertrag ' + ((b.vertrag || {}).tarif || '') : b.abrechnung ? (b.abrechnung.art || 'Abrechnung') + ': ' + (b.summe < 0 ? eur(-b.summe) + ' Guthaben' : eur(b.summe) + ' Nachzahlung') : 'Rechnung ' + eur(b.summe);
+    return '<div class="it' + (w.richtung === 'ausgang' ? ' aus' : '') + '" data-open="' + b.id + '"><small>' + dDE(b.datum) + ' · ' + belegEmoji(b) + ' ' + esc(w.richtung === 'ausgang' ? 'an ' + b.haendler : b.haendler) + '</small><b>' + esc(titel) + '</b>' +
+      (w.kurzfassung ? '<p>' + esc(w.kurzfassung) + '</p>' : '') + (f ? '<span class="badge ' + f.cls + '" style="margin:4px 0 0">⏰ ' + esc(f.txt) + '</span>' : '') + '</div>';
+  }).join('') || '<div class="igMut">Noch keine Dokumente.</div>') + '</div></section>';
+  h += '<div class="btns"><button class="igPri" data-vact="status">' + (v.status === 'erledigt' ? 'Wieder öffnen' : 'Als erledigt markieren') + '</button><button class="igSecBtn" data-vact="rename">Umbenennen / Notiz</button></div>' +
+    '<div class="btns"><button class="igSecBtn" data-vact="feed">Im Feed zeigen</button><button class="igSecBtn danger" data-vact="del">Vorgang auflösen</button></div>' +
+    '<p class="igMut">„Auflösen“ löscht nur die Akte – die Dokumente bleiben erhalten.</p>';
+  $('#vgBox').innerHTML = h;
+}
+async function vgAktion(a) {
+  const v = VG; if (!v) return;
+  const speichern = async (patch, msg2) => {
+    Object.assign(v, patch); renderVorgang(); renderView();
+    try { const j = await api('vorgang', { vorgang: Object.assign({ id: v.id }, patch) }); await setData(j); VG = (DATA.vorgaenge || []).find(x => x.id === v.id) || v; renderVorgang(); toast(msg2 || 'Gespeichert'); }
+    catch (e) { toast(e.message, 4000); }
+  };
+  if (a === 'status') return speichern({ status: v.status === 'erledigt' ? 'offen' : 'erledigt' }, v.status === 'erledigt' ? 'Wieder geöffnet' : 'Erledigt – keine Fristerinnerungen mehr');
+  if (a === 'rename') {
+    const t = prompt('Titel des Vorgangs:', v.titel); if (t === null) return;
+    const n = prompt('Notiz (optional):', v.notiz || ''); if (n === null) return;
+    return speichern({ titel: t.trim() || v.titel, notiz: n.trim() });
+  }
+  if (a === 'feed') { closeSheets(); S.filter = '#' + v.id; show('feed'); return; }
+  if (a === 'del') {
+    if (!confirm('Vorgang „' + v.titel + '“ auflösen? Die Dokumente bleiben erhalten.')) return;
+    try { const j = await api('vorgangDelete', { id: v.id }); await setData(j); closeSheets(); toast('Vorgang aufgelöst'); } catch (e) { toast(e.message, 4000); }
+  }
 }
 
 /* ---------- CSV / Dateien ---------- */
@@ -1075,6 +1200,9 @@ function renderDetail() {
   if (b.status === 'pruefen' || b.status === 'fehler') h += '<div class="igNote" style="background:var(--tb-orange-bg)">⚠️ ' + esc(b.fehler || b.hinweis || 'Bitte Angaben prüfen und speichern.') + '</div>';
   else if (b.hinweis) h += '<div class="igNote">ℹ️ ' + esc(b.hinweis) + '</div>';
   const row = (l, val) => val ? '<div class="igRow"><span>' + l + '</span><b>' + val + '</b></div>' : '';
+  const vgb = vorgangVon(b);
+  if (!EDIT && vgb) h += row('Vorgang', '<a href="#" data-vg="' + vgb.id + '" style="color:var(--tb-blue)">📁 ' + esc(vgb.titel) + '</a>');
+  if (!EDIT && b.duplikatVon) { const d = DATA.belege.find(x => x.id === b.duplikatVon); if (d) h += row('Vermutlich doppelt zu', '<a href="#" data-open="' + d.id + '" style="color:var(--tb-blue)">' + esc(d.belegnr) + ' · ' + esc(d.haendler) + '</a>'); }
   if (!EDIT) {
     if (vt) {
       const st = vertragStatus(b);
@@ -1097,6 +1225,17 @@ function renderDetail() {
       }
       h += '<div class="btns"><button class="igPri" data-act="edit">Bearbeiten</button>' + (b.fileId ? '<button class="igSecBtn" data-orig="' + b.id + '">Vertrag öffnen</button>' : '') + '</div>';
       h += '<div class="btns">' + (st.aktiv && !v.gekuendigtZum ? '<button class="igSecBtn" data-act="kuend">Als gekündigt markieren</button>' : '') + (b.fileId ? '<button class="igSecBtn" data-act="re">Neu erkennen</button>' : '') + '<button class="igSecBtn danger" data-act="del">Löschen</button></div>';
+    } else if (istSchreiben(b)) {
+      const w = b.schreiben || {}, f = fristInfo(b);
+      h += '<div class="igRow hi"><span>' + (w.richtung === 'ausgang' ? 'Dein Schreiben an' : 'Schreiben von') + '</span><b>' + esc(b.haendler) + '</b></div>';
+      h += row('Betreff', esc(w.betreff)) + (w.kurzfassung ? '<div class="igNote">' + esc(w.kurzfassung) + '</div>' : '') +
+        row('Datum', dDE(b.datum)) + row('Aktenzeichen', esc(w.aktenzeichen)) + row('Betrag', w.betrag ? eur(w.betrag) : '') +
+        row(w.fristArt || 'Frist', w.frist ? '<span class="' + (f && f.cls === 'r' ? 'up' : '') + '">' + dDE(w.frist) + (w.erledigt ? ' ✅' : f ? ' (' + (f.tage < 0 ? 'abgelaufen' : 'in ' + f.tage + ' T.') + ')' : '') + '</span>' : '') +
+        row('Belegnummer', esc(b.belegnr)) + row('Notiz', esc(b.notiz)) +
+        row('Erfasst', esc(new Date(b.erfasst).toLocaleString('de-DE')) + (b.quelle === 'mail' ? ' · per Mail' : b.quelle === 'app' ? ' · App' : ' · Drive')) +
+        (b.mail ? row('Mail', esc(b.mail.betreff)) : '');
+      h += '<div class="btns"><button class="igPri" data-act="edit">Bearbeiten</button>' + (b.fileId ? '<button class="igSecBtn" data-orig="' + b.id + '">Original öffnen</button>' : '') + '</div>';
+      h += '<div class="btns">' + (w.frist && !w.erledigt ? '<button class="igSecBtn" data-act="fristok">Frist erledigt</button>' : '') + '<button class="igSecBtn" data-act="re">Neu erkennen</button><button class="igSecBtn danger" data-act="del">Löschen</button></div>';
     } else {
       const vtr = b.vertragId ? DATA.belege.find(r => r.id === b.vertragId) : null;
       h += '<div class="igRow hi"><span>' + (ab ? (b.summe < 0 ? 'Guthaben' : 'Nachzahlung') : 'Gesamtbetrag') + '</span><b>' + eur(ab ? Math.abs(b.summe) : b.summe) + '</b></div>';
@@ -1108,7 +1247,8 @@ function renderDetail() {
         row('MwSt', (b.mwst || []).map(m => m.satz + ' %: ' + eur(m.betrag)).join('<br>')) + row('Zahlungsart', esc(b.zahlungsart)) + row('Rechnungsnr.', esc(b.rechnungsnr)) +
         row('Steuer', b.steuer ? esc(STEUER[b.steuer]) + (b.steuer === '35a' && b.arbeitskosten ? ' · Arbeitskosten ' + eur(b.arbeitskosten) : '') : '') +
         row('Garantie', g ? (g.cls === 'r' ? '<span class="up">' : '') + 'bis ' + dDE(b.garantieBis) + (g.cls === 'r' ? '</span>' : '') : '') +
-        row('Notiz', esc(b.notiz)) + row('Erfasst', esc(new Date(b.erfasst).toLocaleString('de-DE')) + (b.quelle === 'app' ? ' · App' : ' · Drive'));
+        row('Notiz', esc(b.notiz)) + row('Erfasst', esc(new Date(b.erfasst).toLocaleString('de-DE')) + (b.quelle === 'mail' ? ' · per Mail' : b.quelle === 'app' ? ' · App' : ' · Drive')) +
+        (b.mail ? row('Mail', esc(b.mail.betreff)) : '');
       h += '<div class="btns"><button class="igPri" data-act="edit">Bearbeiten</button><button class="igSecBtn" data-orig="' + b.id + '">Original öffnen</button></div>';
       h += '<div class="btns"><button class="igSecBtn" data-act="re">Neu erkennen</button><button class="igSecBtn danger" data-act="del">Löschen</button></div>';
     }
@@ -1119,9 +1259,20 @@ function renderDetail() {
   } else {
     const fld = (l, id, val, t, extra) => '<label class="igFld' + (extra || '') + '">' + l + '<input id="' + id + '" type="' + (t || 'text') + '" value="' + esc(val == null ? '' : val) + '"' + (t === 'number' ? ' step="0.01" inputmode="decimal"' : '') + '></label>';
     const sel = (l, id, opts, val) => '<label class="igFld">' + l + '<select id="' + id + '">' + opts.map(o => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></label>';
-    h += '<div class="igGrid">' + sel('Belegart', 'eTyp', [['rechnung', 'Rechnung / Beleg'], ['vertrag', 'Vertrag']], vt ? 'vertrag' : 'rechnung') +
+    const vgOpts = [['', '– kein Vorgang –']].concat((DATA.vorgaenge || []).slice().sort((a, c) => String(c.geaendert || '').localeCompare(String(a.geaendert || ''))).map(o => [o.id, '📁 ' + o.titel + (o.status === 'erledigt' ? ' (erledigt)' : '')]), [['__neu', '+ Neuer Vorgang …']]);
+    h += '<div class="igGrid">' + sel('Belegart', 'eTyp', [['rechnung', 'Rechnung / Beleg'], ['vertrag', 'Vertrag'], ['schreiben', 'Schreiben / Brief']], b.typ || 'rechnung') +
+      sel('Vorgang', 'eVg', vgOpts, b.vorgangId || '') +
       fld(vt ? 'Abschluss-/Belegdatum' : 'Datum', 'eDat', b.datum, 'date') + fld('Händler / Anbieter', 'eHae', b.haendler) + fld('Ort', 'eOrt', b.ort) + '</div>';
-    if (vt) {
+    if (istSchreiben(b)) {
+      const w = b.schreiben || {};
+      h += '<div class="igH2" style="margin-top:12px">Schreiben</div><div class="igGrid">' +
+        sel('Richtung', 'wRi', [['eingang', 'an mich (Eingang)'], ['ausgang', 'von mir (Ausgang)']], w.richtung || 'eingang') + fld('Aktenzeichen', 'wAz', w.aktenzeichen) +
+        '<label class="igFld full">Betreff<input id="wBe" value="' + esc(w.betreff || '') + '"></label>' +
+        '<label class="igFld full">Kurzfassung<textarea id="wKu" rows="3">' + esc(w.kurzfassung || '') + '</textarea></label>' +
+        fld('Frist', 'wFr', w.frist, 'date') + fld('Art der Frist', 'wFa', w.fristArt) + fld('Betrag (€)', 'wBt', w.betrag || '', 'number') +
+        '<label class="igFld full">Notiz<textarea id="eNot" rows="2">' + esc(b.notiz) + '</textarea></label></div>' +
+        '<label class="chk"><input type="checkbox" id="wOk"' + (w.erledigt ? ' checked' : '') + '> Frist erledigt</label>';
+    } else if (vt) {
       h += '<div class="igH2" style="margin-top:12px">Vertrag</div><div class="igGrid">' +
         sel('Art', 'vArt', Object.keys(VART).map(k => [k, VART[k] + ' ' + k]), v.art || 'Sonstiger Vertrag') + fld('Tarif', 'vTar', v.tarif) +
         fld('Beitrag (€)', 'vBei', v.beitrag, 'number') + sel('Intervall', 'vInt', [[1, 'monatlich'], [3, 'vierteljährlich'], [6, 'halbjährlich'], [12, 'jährlich'], [0, 'einmalig']], v.intervallMonate == null ? 1 : v.intervallMonate) +
@@ -1150,6 +1301,7 @@ function renderDetail() {
   const typSel = $('#eTyp');
   if (typSel) typSel.onchange = () => {   // Belegart umschalten → Formular neu aufbauen
     DET = Object.assign({}, DET, { typ: typSel.value });
+    if (typSel.value === 'schreiben' && !DET.schreiben) DET.schreiben = { betreff: '', kurzfassung: '', aktenzeichen: '', frist: '', fristArt: '', betrag: 0, richtung: 'eingang', erledigt: false };
     if (typSel.value === 'vertrag' && !DET.vertrag) DET.vertrag = { art: 'Sonstiger Vertrag', beitrag: DET.summe, intervallMonate: 1, kuendigungsfristTage: 30, verlaengerungMonate: 0, erinnerung: true, beginn: DET.datum };
     renderDetail(); ladeVorschau(DET);
   };
@@ -1159,7 +1311,7 @@ async function speichereBeleg(neu, lernen) {
   const b = DATA.belege.find(x => x.id === neu.id);
   lokalUpdate(Object.assign({}, b, neu, { status: b.status === 'fehler' ? 'fehler' : 'ok', hinweis: '' }));
   EDIT = false; DET = DATA.belege.find(x => x.id === neu.id); renderDetail(); ladeVorschau(DET);
-  try { const j = await api('update', { beleg: neu, lernen }); lokalUpdate(j.beleg); DET = j.beleg; if ($('#detSheet').classList.contains('open')) { renderDetail(); ladeVorschau(DET); } toast('Gespeichert'); if (lernen) sync(true); }
+  try { const j = await api('update', { beleg: neu, lernen }); lokalUpdate(j.beleg); DET = j.beleg; if (neu.neuerVorgang || neu.vorgangId !== undefined) sync(true); if ($('#detSheet').classList.contains('open')) { renderDetail(); ladeVorschau(DET); } toast('Gespeichert'); if (lernen) sync(true); }
   catch (e) { toast('Nicht gespeichert: ' + e.message, 4000); }
 }
 async function detAktion(a) {
@@ -1170,7 +1322,15 @@ async function detAktion(a) {
     const v = id => { const el = $('#' + id); return el ? el.value : ''; };
     const typ = v('eTyp') || 'rechnung';
     const neu = { id: b.id, typ, datum: v('eDat') || b.datum, haendler: v('eHae').trim(), ort: v('eOrt').trim(), notiz: v('eNot').trim() };
-    if (typ === 'vertrag') {
+    const vgSel = v('eVg');
+    if (vgSel === '__neu') { const t = prompt('Titel des neuen Vorgangs:', (typ === 'schreiben' ? v('wBe') : neu.haendler) + ' – ' + neu.haendler); if (!t) return; neu.neuerVorgang = t.trim(); neu.vorgangId = ''; }
+    else neu.vorgangId = vgSel;
+    if (typ === 'schreiben') {
+      neu.schreiben = Object.assign({}, b.schreiben || {}, { richtung: v('wRi'), aktenzeichen: v('wAz').trim(), betreff: v('wBe').trim(), kurzfassung: v('wKu').trim(),
+        frist: v('wFr'), fristArt: v('wFa').trim(), betrag: zahl(v('wBt')), erledigt: $('#wOk').checked });
+      neu.summe = neu.schreiben.betrag;
+      await speichereBeleg(neu, false);
+    } else if (typ === 'vertrag') {
       const art = v('vArt');
       neu.vertrag = Object.assign({}, b.vertrag || {}, { art, tarif: v('vTar').trim(), beitrag: zahl(v('vBei')), intervallMonate: Number(v('vInt')),
         vertragsnr: v('vNr').trim(), kundennr: v('vKd').trim(), beginn: v('vBeg'), mindestlaufzeitMonate: Math.round(zahl(v('vMin'))), ende: v('vEnd'),
@@ -1185,6 +1345,7 @@ async function detAktion(a) {
     }
     return;
   }
+  if (a === 'fristok') { await speichereBeleg({ id: b.id, schreiben: Object.assign({}, b.schreiben, { erledigt: true }) }, false); return; }
   if (a === 'kuend') {
     const st = vertragStatus(b);
     const zum = prompt('Gekündigt zum (TT.MM.JJJJ):', dDE(st.ende || isoHeute()));
@@ -1328,6 +1489,15 @@ function renderSettings() {
   $('#sRules').innerHTML = Object.keys(r).length ? Object.keys(r).map(k => '<div class="lrow"><span>' + esc(k) + ' → ' + (KAT[r[k]] || '') + ' ' + esc(r[k]) + '</span><button class="igSecBtn" data-rule="' + esc(k) + '" style="min-height:30px;padding:4px 10px">Entfernen</button></div>').join('') : '<div class="igMut">Noch keine.</div>';
   const inf = $('#sInfo');
   if (CFG.url && c.version) { inf.hidden = false; inf.innerHTML = '✅ Verbunden · Dienst ' + esc(c.version) + (c.modell ? ' · KI-Modell ' + esc(c.modell) : '') + (c.mail ? ' · Garantie-Mails an' : '') + (c.eingang ? '<br><a href="#" data-url="' + esc(c.eingang) + '" style="color:var(--tb-blue)">Drive-Eingang öffnen</a> · <a href="#" data-url="' + esc(c.archiv) + '" style="color:var(--tb-blue)">Archiv öffnen</a>' : ''); }
+  const ml = c.mailLetzter;
+  $('#sMail').innerHTML = c.mailAdresse ?
+    '<div class="igRow"><span>Postfach</span><b>' + esc(c.mailAdresse) + ' → Gmail</b></div>' +
+    (ml && ml.zeit ? '<div class="igRow"><span>Zuletzt geprüft</span><b>' + esc(new Date(ml.zeit).toLocaleString('de-DE')) + '</b></div>' +
+      '<div class="igRow"><span>Insgesamt</span><b>' + (ml.gesamtGeprueft || 0) + ' Mails geprüft · ' + (ml.gesamtImportiert || 0) + ' Dokumente abgelegt</b></div>' : '') +
+    '<div class="igMut" style="margin:6px 0">Alle 15 Min. automatisch. Werbung, Newsletter und Versandinfos werden aussortiert' + (c.mailLoeschen ? '; weitergeleitete Mails landen danach im Gmail-Papierkorb (Original bleibt bei Web.de).' : '.') + ' Einzelne Mails kannst du in Gmail auch von Hand mit dem Label „Belege“ markieren.</div>' +
+    '<div class="btns"><button class="igSecBtn" id="sMailNow">Postfach jetzt prüfen</button></div>'
+    : '<div class="igMut">Noch nicht eingerichtet. Im Apps-Script oben bei <b>MAIL_ADRESSE</b> deine Web.de-Adresse eintragen, speichern, <b>einrichten</b> ausführen und eine neue Version bereitstellen. Dann in Web.de eine Weiterleitung an deine Gmail-Adresse anlegen.</div>';
+  const mb = $('#sMailNow'); if (mb) mb.onclick = mailJetzt;
   $('#sVer').textContent = 'App ' + APP_VER + (BRIDGE ? ' · Android' : '');
 }
 
@@ -1344,7 +1514,7 @@ function show(v) {
 function renderView() {
   if (S.view === 'feed') renderFeed();
   if (S.view === 'dash') renderDash();
-  if (S.view === 'journal') { if (S.jTab === 'vertraege') renderVertraege(); else renderJournal(); }
+  if (S.view === 'journal') { if (S.jTab === 'vertraege') renderVertraege(); else if (S.jTab === 'vorgaenge') renderVorgaenge(); else renderJournal(); }
   if (S.view === 'suche' && ($('#q').value || $('#qZeit').value || $('#qKat').value)) suche();
 }
 function renderAll() { fillSelects(); renderView(); }
@@ -1355,7 +1525,7 @@ window.openSheet = openSheet;
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-goto],[data-open],[data-fav],[data-orig],[data-close],[data-act],[data-f],[data-cat],[data-q],[data-rm],[data-rule],[data-url],#pgAdd,.tabbar button,.igSheet');
+  const t = e.target.closest('[data-vact],[data-vg],[data-goto],[data-open],[data-fav],[data-orig],[data-close],[data-act],[data-f],[data-cat],[data-q],[data-rm],[data-rule],[data-url],#pgAdd,.tabbar button,.igSheet');
   if (!t) return;
   if (t.classList.contains('igSheet')) { if (e.target === t) closeSheets(); return; }
   if (t.dataset.close !== undefined) { closeSheets(); return; }
@@ -1370,8 +1540,10 @@ document.addEventListener('click', e => {
   if (t.dataset.url) { e.preventDefault(); openUrl(t.dataset.url); return; }
   if (t.dataset.rule) { const r = Object.assign({}, DATA.config.regeln); delete r[t.dataset.rule]; api('rules', { rules: r }).then(j => setData(j)).then(renderSettings).catch(er => toast(er.message)); return; }
   if (t.id === 'pgAdd') { $('#fCam').click(); return; }
-  if (t.id === 'tabScan') { PAGES = []; renderPages(); const c = DATA.config || {}; $('#opDriveSub').textContent = c.eingangOffen ? c.eingangOffen + ' Datei(en) warten im Ordner „00_Eingang“' : 'Scans aus der Drive-App im Ordner „00_Eingang“ (prüft auch automatisch alle 15 Min.)'; openSheet('scanSheet'); return; }
+  if (t.id === 'tabScan') { PAGES = []; renderPages(); const c = DATA.config || {}; $('#opDriveSub').textContent = c.eingangOffen ? c.eingangOffen + ' Datei(en) warten im Ordner „00_Eingang“' : 'Scans aus der Drive-App im Ordner „00_Eingang“ (prüft auch automatisch alle 15 Min.)'; $('#opMail').hidden = !c.mailAdresse; openSheet('scanSheet'); return; }
   if (t.dataset.goto) { show('journal'); showJ(t.dataset.goto); return; }
+  if (t.dataset.vact) { vgAktion(t.dataset.vact); return; }
+  if (t.dataset.vg) { e.preventDefault(); openVorgang(t.dataset.vg); return; }
   if (t.dataset.v) show(t.dataset.v);
 });
 $('#btnView').onclick = () => { S.grid = !S.grid; renderFeed(); };
@@ -1381,6 +1553,7 @@ $('#opCam').onclick = () => $('#fCam').click();
 $('#opGal').onclick = () => $('#fGal').click();
 $('#opPdf').onclick = () => $('#fPdf').click();
 $('#opDrive').onclick = () => { closeSheets(); driveCheck(0); };
+$('#opMail').onclick = mailJetzt;
 $('#fCam').onchange = e => { addPages([...e.target.files]); e.target.value = ''; };
 $('#fGal').onchange = e => { addPages([...e.target.files]); e.target.value = ''; };
 $('#fPdf').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadFile(f); };
@@ -1397,6 +1570,11 @@ $('#dStCsv').onclick = () => { const y = String(S.dDate.getFullYear()); download
 ['#jJahr', '#jMon', '#jKat', '#jSt'].forEach(s => $(s).onchange = renderJournal);
 $$('#jSeg button').forEach(x => x.onclick = () => showJ(x.dataset.j));
 $('#vFilt').onchange = renderVertraege;
+$('#vgFilt').onchange = renderVorgaenge;
+$('#vgNeu').onclick = async () => {
+  const t = prompt('Titel des Vorgangs (z. B. „Wasserschaden Küche – Hausverwaltung“):'); if (!t) return;
+  try { const j = await api('vorgang', { vorgang: { titel: t.trim() } }); await setData(j); openVorgang(j.vorgang.id); } catch (e) { toast(e.message, 4000); }
+};
 $('#vNeu').onclick = () => $('#tabScan').click();
 $('#vCsv').onclick = () => {
   const h = ['Nr', 'Anbieter', 'Art', 'Tarif', 'Beitrag', 'Intervall', 'Pro Monat', 'Vertrags-Nr', 'Kunden-Nr', 'Beginn', 'Ende Mindestlaufzeit', 'Frist (Tage)', 'Verlängerung (Monate)', 'Kündigen bis', 'Status', 'Datei'];
