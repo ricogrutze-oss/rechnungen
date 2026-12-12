@@ -1,0 +1,62 @@
+name: Belege APK
+
+# Baut die Android-App (WebView-Hülle + index.html) und stellt sie als Release "apk" bereit.
+# Fester Download-Link: https://github.com/<DEIN-NAME>/rechnungen/releases/download/apk/Belege.apk
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: belege-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Oberfläche in die App kopieren
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp index.html manifest.json icon.svg android/app/src/main/assets/
+
+      - name: APK bauen
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Fehler anzeigen
+        if: failure()
+        working-directory: android
+        run: |
+          grep -E "^e: |error:|FAILED|went wrong" build.log | head -15 | while IFS= read -r l; do echo "::error::${l}"; done
+
+      - name: Release aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Belege.apk
+          VER="1.0.${{ github.run_number }}"
+          NOTES="Version ${VER} · gebaut am $(TZ=Europe/Berlin date '+%d.%m.%Y %H:%M') · Commit ${GITHUB_SHA::7}"
+          if gh release view apk >/dev/null 2>&1; then
+            gh release edit apk --title "Belege ${VER}" --notes "${NOTES}"
+          else
+            gh release create apk --title "Belege ${VER}" --notes "${NOTES}" --latest
+          fi
+          gh release upload apk Belege.apk --clobber
