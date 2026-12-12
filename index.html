@@ -136,6 +136,26 @@ table.j tfoot td{font-weight:700;border-bottom:0}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--tb-sheet);color:var(--tb-text);border:1px solid var(--tb-edge);padding:10px 16px;border-radius:12px;font-size:14px;z-index:2000;box-shadow:0 6px 20px #0006;max-width:90vw;display:none}
 .tabbar .plus svg{width:28px;height:28px}
 input[type=file]{display:none}
+.dropHint{display:none}
+body.dragging::after{content:'Rechnungen hier ablegen';position:fixed;inset:12px;border:3px dashed var(--tb-acc);border-radius:20px;background:color-mix(in srgb,var(--tb-bg) 80%,transparent);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;z-index:3000;pointer-events:none}
+/* PC-Ansicht: Seitenleiste wie Instagram am Desktop, breitere Inhalte */
+@media(min-width:1000px){
+  body.hasTabbar{padding-left:230px;padding-bottom:0}
+  .igHd{padding-left:24px;padding-right:24px}
+  body.hasTabbar nav.tabbar{top:0;bottom:0;left:0;right:auto;width:230px;transform:none;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:4px;padding:96px 12px 20px;border:0;border-right:1px solid var(--tb-edge);border-radius:0;z-index:30}
+  body.hasTabbar nav.tabbar button{flex:0 0 auto;align-items:center;flex-direction:row;justify-content:flex-start;gap:14px;padding:12px 14px;border-radius:12px;font-size:15px;min-height:0}
+  body.hasTabbar nav.tabbar button span{font-size:15px}
+  body.hasTabbar nav.tabbar button:hover{background:var(--tb-panel2)!important}
+  body.hasTabbar nav.tabbar .plus{order:-1;margin-bottom:10px;background:var(--tb-acc-bg)!important;color:var(--tb-text)!important}
+  body.hasTabbar main.igMain{max-width:1180px;padding:0 28px 40px}
+  .dropHint{display:block}
+  #feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:18px;align-items:start}
+  #feed .card{margin:0;border:1px solid var(--tb-edge);border-radius:14px;overflow:hidden;padding-bottom:12px}
+  #feed .grid3{grid-column:1/-1;grid-template-columns:repeat(6,1fr);margin:0}
+  #v-suche,#v-dash,#v-journal{max-width:980px;margin:0 auto}
+  .kpis{grid-template-columns:repeat(3,minmax(0,220px))}
+  .toast{bottom:28px}
+}
 </style>
 <style id="tb-tokens">
 :root{--tb-bg:#000000;--tb-panel:#121212;--tb-panel2:#262626;--tb-inset:#000000;--tb-seg:#262626;--tb-toggle:#3a3a3a;--tb-edge:#2e2e2e;--tb-edge2:#3a3a3a;--tb-acc:#8cc63f;--tb-acc-hi:#9fd652;--tb-acc-dim:#6f9c2e;--tb-on-acc:#0a1606;--tb-text:#f5f5f5;--tb-dim:#a8a8a8;--tb-green:#34d27b;--tb-red:#ff5c5c;--tb-blue:#64a8ff;--tb-orange:#ff9f0a;--tb-purple:#bf8cff;--tb-cyan:#5ac8fa;--tb-sheet:#1c1c1c;color-scheme:dark;--tb-acc-bg:color-mix(in srgb,var(--tb-acc) 16%,var(--tb-bg));--tb-red-bg:color-mix(in srgb,var(--tb-red) 16%,var(--tb-bg));--tb-green-bg:color-mix(in srgb,var(--tb-green) 16%,var(--tb-bg));--tb-blue-bg:color-mix(in srgb,var(--tb-blue) 16%,var(--tb-bg));--tb-orange-bg:color-mix(in srgb,var(--tb-orange) 16%,var(--tb-bg));--tb-purple-bg:color-mix(in srgb,var(--tb-purple) 16%,var(--tb-bg));--tb-cyan-bg:color-mix(in srgb,var(--tb-cyan) 16%,var(--tb-bg))}
@@ -354,6 +374,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
     <button class="bigopt" id="opGal"><span class="i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8 8.5"/></svg></span><span>Aus der Galerie<small>Ein oder mehrere Fotos</small></span></button>
     <button class="bigopt" id="opPdf"><span class="i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M15 3.5v4h4"/></svg></span><span>PDF hochladen<small>Rechnungen aus E-Mails (z. B. Web.de, Amazon)</small></span></button>
     <button class="bigopt" id="opDrive"><span class="i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5h8l5 9-4 7.5H7l-4-7.5z"/><path d="M8 3.5l9 16.5M16 3.5L7 20M3 12.5h18"/></svg></span><span>Drive-Eingang jetzt prüfen<small id="opDriveSub">Scans aus der Drive-App im Ordner „00_Eingang“</small></span></button>
+    <p class="igMut dropHint" style="margin-top:10px">Am PC: Dateien einfach ins Fenster ziehen (PDF oder Fotos).</p>
   </div>
   <div id="scanPages" hidden>
     <div class="igMut">Seiten werden zu einem PDF zusammengefasst.</div>
@@ -1400,6 +1421,18 @@ window.addEventListener('scroll', () => {
   if (innerHeight + scrollY > document.body.offsetHeight - 900 && feedListe().length > S.shown) { S.shown += 24; renderFeed(); }
 }, { passive: true });
 window.addEventListener('online', () => { flushQueue(); sync(true); });
+// PC: Dateien ins Fenster ziehen
+let dragN = 0;
+window.addEventListener('dragenter', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { dragN++; document.body.classList.add('dragging'); } });
+window.addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dragging'); } });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', async e => {
+  e.preventDefault(); dragN = 0; document.body.classList.remove('dragging');
+  const files = [...e.dataTransfer.files];
+  const bilder = files.filter(f => f.type.startsWith('image/')), pdfs = files.filter(f => !f.type.startsWith('image/'));
+  for (const f of pdfs) await uploadFile(f);
+  if (bilder.length) { PAGES = []; await addPages(bilder); openSheet('scanSheet'); toast(bilder.length > 1 ? 'Mehrere Fotos = ein Beleg mit mehreren Seiten' : 'Foto bereit'); }
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (S.lastSync || 0) > 60000) { S.lastSync = Date.now(); sync(true); } });
 // Android: Zurück-Taste
 window.onAndroidBack = () => { if ($$('.igSheet.open').length) { closeSheets(); return true; } if (S.view !== 'feed') { show('feed'); return true; } if (S.filter) { S.filter = ''; renderFeed(); return true; } return false; };
