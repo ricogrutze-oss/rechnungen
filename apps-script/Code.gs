@@ -27,7 +27,7 @@ const MAIL_ADRESSE = '';   // z. B. 'rico.mustermann@web.de' – leer = Mail-Imp
 const MAIL_LOESCHEN = true; // verarbeitete weitergeleitete Mails danach in den Gmail-Papierkorb (Original bleibt bei Web.de)
 // ==========================
 
-const VERSION = '1.4';
+const VERSION = '1.5';
 const KATEGORIEN = [
   'Lebensmittel', 'Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Auto', 'Kinder',
   'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Telefon/Internet',
@@ -156,6 +156,11 @@ function handle_(req) {
         const n = eingangVerarbeiten_(MAX_PRO_LAUF);
         return json_({ ok: true, mail: m, verarbeitet: n, belege: alle_().map(ohneThumb_), vorgaenge: vorgaenge_(), config: config_() });
       }
+      case 'frage': return json_(frage_(String(req.q || '')));
+      case 'steuerpaket': return json_(steuerpaket_(String(req.jahr || new Date().getFullYear())));
+      case 'vertragNeu': { const v = vertragNeu_(req.daten || {}); return json_({ ok: true, beleg: ohneThumb_(v), belege: alle_().map(ohneThumb_) }); }
+      case 'anleitung': return json_({ ok: true, beleg: ohneThumb_(anleitungSuchen_(req.id)) });
+      case 'budgets': P.setProperty('BUDGETS', JSON.stringify(req.budgets || {})); return json_({ ok: true, config: config_() });
       case 'vorgang': return json_({ ok: true, vorgang: vorgangSpeichern_(req.vorgang || {}), vorgaenge: vorgaenge_() });
       case 'vorgangDelete': vorgangLoeschen_(req.id); return json_({ ok: true, belege: alle_().map(ohneThumb_), vorgaenge: vorgaenge_() });
       case 'thumbs': return json_({ ok: true, thumbs: thumbs_(req.ids || []) });
@@ -193,6 +198,7 @@ function config_() {
     eingang: P.getProperty('INBOX_ID') ? 'https://drive.google.com/drive/folders/' + P.getProperty('INBOX_ID') : '',
     archiv: P.getProperty('ARCHIV_ID') ? 'https://drive.google.com/drive/folders/' + P.getProperty('ARCHIV_ID') : '',
     eingangOffen: eingangAnzahl_(),
+    budgets: (() => { try { return JSON.parse(P.getProperty('BUDGETS') || '{}'); } catch (e) { return {}; } })(),
     mailAdresse: MAIL_ADRESSE || P.getProperty('MAIL_ADRESSE') || '',
     mailLoeschen: MAIL_LOESCHEN,
     mailLetzter: (() => { try { return JSON.parse(P.getProperty('MAIL_LAST') || 'null'); } catch (e) { return null; } })(),
@@ -519,6 +525,8 @@ function uebernehmeKi_(b, ki) {
   }
 
   b.garantieBis = b.typ === 'vertrag' ? '' : garantieBis_(b);
+  b.onlineKauf = b.typ === 'rechnung' && !b.abrechnung && !!ki.onlineKauf;
+  b.rueckgabeBis = b.onlineKauf && b.datum ? isoPlusTage_(b.datum, Math.max(14, Math.round(Number(ki.rueckgabeTage) || 14))) : '';
   const posSumme = b.positionen.reduce((s, p) => s + p.betrag, 0);
   const unstimmig = b.summe > 0 && b.positionen.length && Math.abs(posSumme - b.summe) > Math.max(1, b.summe * 0.05);
   const sonder = b.typ === 'vertrag' || !!b.abrechnung;
@@ -789,7 +797,7 @@ function upload_(req) {
 function aktualisieren_(neu, lernen) {
   const alt = finde_(neu && neu.id);
   if (!alt) throw new Error('Beleg nicht gefunden');
-  const felder = ['datum', 'haendler', 'ort', 'summe', 'kategorie', 'steuer', 'arbeitskosten', 'garantieBis', 'notiz', 'positionen', 'rechnungsnr', 'zahlungsart', 'favorit', 'typ', 'vertrag', 'vertragId', 'schreiben', 'vorgangId', 'garantie', 'rechnungId'];
+  const felder = ['datum', 'haendler', 'ort', 'summe', 'kategorie', 'steuer', 'arbeitskosten', 'garantieBis', 'notiz', 'positionen', 'rechnungsnr', 'zahlungsart', 'favorit', 'typ', 'vertrag', 'vertragId', 'schreiben', 'vorgangId', 'garantie', 'rechnungId', 'behalten', 'rueckgabeBis', 'onlineKauf', 'anleitung'];
   const rechnungAlt = alt.rechnungId;
   const datumAlt = alt.datum, haendlerAlt = alt.haendler, summeAlt = alt.summe, typAlt = alt.typ, vAlt = JSON.stringify(alt.vertrag || {});
   if (neu.typ === 'vertrag' && !neu.vertrag && !alt.vertrag) neu.vertrag = vertragAusKi_({}, alt);
@@ -877,6 +885,7 @@ function garantieErinnerung() {
   if (P.getProperty('MAIL_REMINDER') !== 'true') return;
   try { vertragsErinnerung_(); } catch (e) { console.error('Vertragserinnerung: ' + e); }
   try { fristErinnerung_(); } catch (e) { console.error('Fristerinnerung: ' + e); }
+  try { rueckgabeErinnerung_(); } catch (e) { console.error('Rückgabeerinnerung: ' + e); }
   const heute = new Date();
   const grenze = new Date(heute.getTime() + 30 * 864e5);
   const fmt = d => Utilities.formatDate(d, 'Europe/Berlin', 'yyyy-MM-dd');
@@ -930,6 +939,117 @@ function vertragsErinnerung_() {
     'Belege: ' + zeilen.length + ' Vertrag/Verträge – Kündigungsfrist läuft ab',
     'Bei diesen Verträgen endet bald die Kündigungsfrist bzw. die Laufzeit:\n\n' + zeilen.join('\n\n') +
     '\n\nFristen wurden aus den Unterlagen gelesen oder angenommen – im Zweifel im Vertrag nachsehen.\n\n– Deine Rechnungsablage');
+}
+
+/** Online-Käufe: Mail 3 Tage bevor die Widerrufs-/Rückgabefrist endet (außer „behalten“). */
+function rueckgabeErinnerung_() {
+  const heute = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
+  const zeilen = [];
+  alle_().forEach(b => {
+    if (!b.rueckgabeBis || b.behalten || b.rueckgabeMail === b.rueckgabeBis) return;
+    const t = Math.round((new Date(b.rueckgabeBis + 'T12:00:00Z') - new Date(heute + 'T12:00:00Z')) / 864e5);
+    if (t < 0 || t > 3) return;
+    b.rueckgabeMail = b.rueckgabeBis; speichern_(b);
+    zeilen.push('• ' + b.haendler + ' (' + datumDE_(b.datum) + ', ' + (b.summe || 0).toFixed(2).replace('.', ',') + ' €): ' +
+      (b.positionen || []).filter(p => p.betrag > 0).map(p => p.klartext || p.text).slice(0, 4).join(', ') + '\n  Rückgabe bis ' + datumDE_(b.rueckgabeBis) + ' (in ' + t + ' Tagen)');
+  });
+  if (!zeilen.length) return;
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Belege: Rückgabefrist endet bald (' + zeilen.length + ')',
+    'Falls du etwas zurückschicken willst – diese Fristen enden bald (gerechnet ab Rechnungsdatum, ab Lieferung oft etwas länger):\n\n' + zeilen.join('\n\n') +
+    '\n\nIn der App beim Beleg auf „Behalten“ tippen, dann kommt keine Erinnerung mehr.\n\n– Deine Rechnungsablage');
+}
+
+/* ================================================================== */
+/*  Extras: Fragen, Steuerpaket, Abo → Vertrag, Bedienungsanleitung    */
+/* ================================================================== */
+
+function frage_(q) {
+  if (!q.trim()) return { ok: true, antwort: '', ids: [] };
+  const heute = Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
+  const zeilen = alle_().map(b => {
+    const t = [b.id, b.typ || 'rechnung', b.datum, b.haendler, (Number(b.summe) || 0).toFixed(2), b.kategorie];
+    if (b.typ === 'vertrag' && b.vertrag) t.push('Vertrag ' + b.vertrag.art + ' ' + (b.vertrag.tarif || '') + ' ' + b.vertrag.beitrag + '€/' + (b.vertrag.intervallMonate || 1) + 'M' + (b.vertrag.gekuendigtZum ? ' gekündigt ' + b.vertrag.gekuendigtZum : ''));
+    else if (b.typ === 'schreiben' && b.schreiben) t.push('Schreiben: ' + b.schreiben.betreff + ' – ' + (b.schreiben.kurzfassung || '').slice(0, 160));
+    else if (b.typ === 'garantie' && b.garantie) t.push('Garantieschein ' + [b.garantie.hersteller, b.garantie.produkt, b.garantie.modell].join(' ') + ' bis ' + b.garantieBis);
+    else t.push((b.positionen || []).map(p => (p.klartext || p.text) + ':' + p.betrag).join('; ').slice(0, 500) + (b.garantieBis ? ' | Garantie bis ' + b.garantieBis : '') + (b.abrechnung ? ' | Abrechnung ' + b.abrechnung.art : '') + (b.steuer ? ' | Steuer ' + b.steuer : ''));
+    return t.join('|');
+  });
+  const prompt = 'Heute ist ' + heute + '. Hier sind alle Belege des Nutzers, eine Zeile pro Beleg (id|typ|datum|händler|betrag €|kategorie|details). ' +
+    'Beantworte seine Frage kurz und konkret auf Deutsch (höchstens 5 Sätze, Beträge mit €, Datum TT.MM.JJJJ). Rechne Summen sorgfältig nur über die passenden Belege; Verträge, Schreiben und Garantiescheine sind keine Ausgaben. ' +
+    'Wenn die Daten die Frage nicht beantworten, sag das ehrlich. Gib in ids die relevanten Belege an (höchstens 25).\n\nFrage: ' + q + '\n\n' + zeilen.join('\n').slice(0, 600000);
+  const schema = { type: 'OBJECT', properties: { antwort: { type: 'STRING' }, ids: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['antwort'] };
+  const r = jsonAus_(gemini_({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: schema } }, true));
+  return { ok: true, antwort: r.antwort || '', ids: r.ids || [] };
+}
+
+/** Steuer/<Jahr>/: Übersicht als PDF + alle markierten Belege als ZIP. */
+function steuerpaket_(jahr) {
+  const belege = alle_().filter(b => b.steuer && String(b.datum || '').indexOf(jahr) === 0).sort((a, c) => a.datum.localeCompare(c.datum));
+  if (!belege.length) return { ok: false, error: 'Keine steuerrelevanten Belege für ' + jahr + ' markiert.' };
+  const root = DriveApp.getFolderById(P.getProperty('ROOT_FOLDER_ID'));
+  const ordner = unterordner_(unterordner_(root, 'Steuer'), jahr);
+  const art = { '35a': '§35a Handwerker/haushaltsnahe Dienstleistungen', arbeitsmittel: 'Arbeitsmittel (Beruf)', studium: 'Studium/Fortbildung' };
+  const eur = x => (Number(x) || 0).toFixed(2).replace('.', ',') + ' €';
+  let html = '<html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;font-size:10pt}table{border-collapse:collapse;width:100%;margin-bottom:14px}td,th{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}th{background:#eef7f1}.r{text-align:right}h2{color:#1c9a5a;margin:16px 0 6px}</style></head><body>' +
+    '<h1>Steuerbelege ' + jahr + '</h1><p>Erstellt am ' + new Date().toLocaleDateString('de-DE') + ' · ' + belege.length + ' Belege · Vorschläge der KI, bitte prüfen (keine Steuerberatung).</p>';
+  Object.keys(art).forEach(k => {
+    const l = belege.filter(b => b.steuer === k); if (!l.length) return;
+    const sum = l.reduce((s, b) => s + (Number(b.summe) || 0), 0), ak = l.reduce((s, b) => s + (Number(b.arbeitskosten) || 0), 0);
+    html += '<h2>' + art[k] + '</h2><table><tr><th>Datum</th><th>Beleg</th><th>Händler</th><th>Leistung</th><th class="r">Betrag</th>' + (k === '35a' ? '<th class="r">Arbeitskosten</th>' : '') + '</tr>' +
+      l.map(b => '<tr><td>' + datumDE_(b.datum) + '</td><td>' + b.belegnr + '</td><td>' + escHtml_(b.haendler) + '</td><td>' + escHtml_((b.positionen || []).map(p => p.klartext || p.text).slice(0, 3).join(', ') || (b.abrechnung ? b.abrechnung.art : '')) + '</td><td class="r">' + eur(b.summe) + '</td>' + (k === '35a' ? '<td class="r">' + eur(b.arbeitskosten) + '</td>' : '') + '</tr>').join('') +
+      '<tr><th colspan="4">Summe</th><th class="r">' + eur(sum) + '</th>' + (k === '35a' ? '<th class="r">' + eur(ak) + '</th>' : '') + '</tr></table>';
+  });
+  html += '</body></html>';
+  const pdf = Utilities.newBlob(html, 'text/html', 'x.html').getAs('application/pdf').setName('Steuerbelege_' + jahr + '_Uebersicht.pdf');
+  const blobs = [pdf.copyBlob().setName('00_Uebersicht_' + jahr + '.pdf')];
+  belege.forEach((b, i) => {
+    if (!b.fileId) return;
+    try {
+      const f = DriveApp.getFileById(b.fileId), ext = (f.getName().match(/\.(\w{2,5})$/) || [, 'pdf'])[1];
+      blobs.push(f.getBlob().setName(('0' + (i + 1)).slice(-2) + '_' + b.steuer + '_' + b.datum + '_' + String(b.haendler).replace(/[^\wäöüÄÖÜß\- ]+/g, '').slice(0, 30) + '.' + ext));
+    } catch (e) { }
+  });
+  const zip = Utilities.zip(blobs, 'Steuerbelege_' + jahr + '.zip');
+  ['Steuerbelege_' + jahr + '_Uebersicht.pdf', 'Steuerbelege_' + jahr + '.zip'].forEach(n => { const it = ordner.getFilesByName(n); while (it.hasNext()) it.next().setTrashed(true); });
+  const pf = ordner.createFile(pdf), zf = ordner.createFile(zip);
+  return { ok: true, anzahl: belege.length, pdf: pf.getUrl(), zip: zf.getUrl(), ordner: ordner.getUrl() };
+}
+
+/** Abo-Finder: Vertrag aus wiederkehrenden Rechnungen anlegen und die Rechnungen verknüpfen. */
+function vertragNeu_(d) {
+  const beginn = /^\d{4}-\d{2}-\d{2}$/.test(d.beginn || '') ? d.beginn : Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd');
+  const b = grundBeleg_(beginn, 'vertrag');
+  b.haendler = String(d.haendler || 'Abo').trim();
+  b.vertrag = vertragAusKi_({ art: d.art, beitrag: d.beitrag, intervallMonate: d.intervallMonate, beginn: beginn, kuendigungsfristTage: 30, verlaengerungMonate: 0,
+    annahmen: 'Laufzeit und Frist unbekannt (aus Rechnungen erkannt).' }, b);
+  b.summe = b.vertrag.beitrag;
+  b.kategorie = VERTRAGSARTEN[b.vertrag.art] || d.kategorie || 'Sonstiges';
+  b.status = 'pruefen'; b.quelle = 'auto';
+  b.hinweis = 'Vom Abo-Finder aus wiederkehrenden Rechnungen angelegt – Laufzeit und Kündigungsfrist bitte prüfen.';
+  speichern_(b);
+  (d.rechnungIds || []).forEach(id => { const r = finde_(id); if (r && !r.vertragId) { r.vertragId = b.id; speichern_(r); } });
+  return b;
+}
+
+/** Sucht per Google-Suche (Gemini) die offizielle Bedienungsanleitung und merkt sich den Link. */
+function anleitungSuchen_(id) {
+  const b = finde_(id);
+  if (!b) throw new Error('Beleg nicht gefunden');
+  let produkt = '';
+  if (b.typ === 'garantie' && b.garantie) produkt = [b.garantie.hersteller, b.garantie.modell, b.garantie.produkt].filter(Boolean).join(' ');
+  else {
+    const p = (b.positionen || []).filter(x => x.garantieMonate > 0 || x.betrag >= 30).sort((a, c) => c.betrag - a.betrag)[0] || (b.positionen || [])[0];
+    produkt = p ? p.text + ' (' + (p.klartext || '') + ')' : b.haendler;
+  }
+  const prompt = 'Finde die offizielle Bedienungsanleitung (am besten als PDF beim Hersteller) oder die offizielle Support-/Downloadseite für dieses Produkt: "' + produkt + '". ' +
+    'Antworte nur mit JSON: {"url": "...", "titel": "...", "produkt": "Hersteller Modell"}. Keine erfundenen Links – wenn nichts Offizielles zu finden ist, nimm die Support-Seite des Herstellers.';
+  const res = gemini_({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0 } }, false);
+  let r = {};
+  try { r = jsonAus_(res); } catch (e) { const m = String(res).match(/https?:\/\/[^\s"')]+/); r = { url: m ? m[0] : '', titel: 'Bedienungsanleitung' }; }
+  if (!r.url) throw new Error('Keine Anleitung gefunden');
+  b.anleitung = { url: r.url, titel: r.titel || 'Bedienungsanleitung', produkt: r.produkt || produkt, gesucht: new Date().toISOString() };
+  speichern_(b);
+  return b;
 }
 
 /** Fristen aus Schreiben (Widerspruch, Zahlung, Rückmeldung): Mail 7 Tage und 1 Tag vorher. */
@@ -1214,6 +1334,7 @@ function erkennen_(blob, mail) {
     mail ? 'Das Dokument kam per E-Mail. Von: ' + mail.von + ' · Betreff: ' + mail.betreff : '',
     mail && mail.bewusst ? 'Der Nutzer hat diesen E-Mail-Verlauf bewusst zur Ablage geschickt. Ist es keine Rechnung/kein Vertrag/keine Abrechnung, dann belegtyp "schreiben"; kurzfassung fasst den ganzen Verlauf zusammen, richtung nach der letzten Nachricht, datum = Datum der letzten Nachricht.' : '',
     '',
+    '- onlineKauf = true bei Fernabsatz (Online-Shop, Bestellung per Internet/Telefon/Katalog mit Lieferung) – dort gilt das Widerrufsrecht. rueckgabeTage = auf dem Beleg genannte Rückgabe-/Widerrufsfrist in Tagen (z. B. 30), sonst 14.',
     '- unsicher = true, wenn der Beleg schwer lesbar ist oder wichtige Angaben fehlen; hinweis = kurzer Grund.',
     'Antworte nur mit JSON nach dem Schema.'
   ].filter(Boolean).join('\n');
@@ -1237,6 +1358,7 @@ function erkennen_(blob, mail) {
       },
       steuer: { type: 'STRING', enum: STEUER }, arbeitskosten: { type: 'NUMBER' },
       unsicher: { type: 'BOOLEAN' }, hinweis: { type: 'STRING' },
+      onlineKauf: { type: 'BOOLEAN' }, rueckgabeTage: { type: 'INTEGER' },
       belegtyp: { type: 'STRING', enum: ['rechnung', 'vertrag', 'vertragsrechnung', 'abrechnung', 'schreiben', 'garantie'] },
       garantie: { type: 'OBJECT', properties: {
         produkt: { type: 'STRING' }, hersteller: { type: 'STRING' }, modell: { type: 'STRING' }, seriennr: { type: 'STRING' },

@@ -104,6 +104,18 @@ Alle 15 Minuten holt der Dienst neue weitergeleitete Mails. Ohne Anhang und ohne
 
 **Bewusst ablegen:** Steht **„##“** im Betreff (z. B. beim Weiterleiten „WG: ## Termin Heizung“), wird der ganze Mail-Verlauf ohne Werbeprüfung als ein PDF abgelegt – mit allen Anhängen – und von der KI als Schreiben dem passenden Vorgang zugeordnet.
 
+### Extras (✨ oben rechts bzw. „Mehr“ am PC)
+
+- **Frag deine Belege:** freie Fragen wie „Was habe ich dieses Jahr für die Kinder ausgegeben?“ – Antwort plus passende Belege.
+- **Jahresrückblick:** dein Jahr als Stories (Gesamtausgaben, Top-Bereiche, Lieblingshändler, größte Anschaffung, Fixkosten).
+- **Inventarliste:** alle langlebigen Gegenstände mit Kaufpreis und Beleg, als CSV für die Hausratversicherung.
+- **Rückgaben:** Online-Käufe werden erkannt, Widerrufs-/Rückgabefrist mit Mail 3 Tage vorher; „Behalten“ beendet die Erinnerung.
+- **Budgets:** Monatslimit je Bereich, im Dashboard orange ab 80 %, rot ab 100 %.
+- **Preisentwicklung:** Stückpreise wiederholt gekaufter Artikel im Zeitverlauf.
+- **Abo-Finder:** regelmäßige Rechnungen ohne Vertrag → mit einem Tipp als Vertrag anlegen.
+- **Steuerpaket:** Übersicht-PDF + ZIP aller markierten Belege in `Steuer/<Jahr>/`.
+- Im Beleg: **Reklamieren** (fertiger Mail-Entwurf an den Händler) und **Anleitung suchen** (Link zur offiziellen Bedienungsanleitung per Google-Suche).
+
 Ohne Netz: Scans werden auf dem Handy zwischengespeichert und automatisch hochgeladen, sobald wieder Verbindung besteht.
 
 ## Grenzen

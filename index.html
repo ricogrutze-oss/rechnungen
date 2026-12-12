@@ -126,6 +126,24 @@ table.j tfoot td{font-weight:700;border-bottom:0}
 .tl .it:before{content:'';position:absolute;left:-19px;top:13px;width:10px;height:10px;border-radius:50%;background:var(--tb-acc);border:2px solid var(--tb-sheet)}
 .tl .it.aus:before{background:var(--tb-blue)}
 .tl .it b{display:block;font-size:14.5px}.tl .it small{color:var(--tb-dim);font-size:12.5px}.tl .it p{margin:3px 0 0;font-size:13.5px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+@media(min-width:700px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tile2{background:var(--tb-panel2);border:0;border-radius:16px;padding:14px;text-align:left;color:var(--tb-text);cursor:pointer;min-height:104px;display:flex;flex-direction:column;gap:4px;font-family:inherit}
+.tile2 .em{font-size:26px}.tile2 b{font-size:15px}.tile2 small{color:var(--tb-dim);font-size:12.5px;line-height:1.3}
+.ans{background:var(--tb-acc-bg);border-radius:14px;padding:12px 14px;margin:12px 0;font-size:15px;line-height:1.5;white-space:pre-wrap}
+.spark{vertical-align:middle}
+.storyOv{position:fixed;inset:0;z-index:2500;background:linear-gradient(160deg,#0f3d27,#000 60%);color:#fff;display:none;flex-direction:column;user-select:none}
+.storyOv.open{display:flex}
+.storyOv .bars{display:flex;gap:4px;padding:calc(12px + env(safe-area-inset-top)) 12px 8px}
+.storyOv .bars i{flex:1;height:3px;border-radius:2px;background:#ffffff40;overflow:hidden}.storyOv .bars i b{display:block;height:100%;width:0;background:#fff}
+.storyOv .bars i.done b{width:100%}.storyOv .bars i.cur b{animation:stbar 6s linear forwards}
+@keyframes stbar{to{width:100%}}
+.storyOv .sx{position:absolute;top:calc(22px + env(safe-area-inset-top));right:12px;background:none;border:0;color:#fff;font-size:28px;cursor:pointer;z-index:2}
+.storyOv .sc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:10px}
+.storyOv .sc .big{font-size:54px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.storyOv .sc .em{font-size:72px}.storyOv .sc h3{font-size:22px;margin:0}.storyOv .sc p{margin:0;font-size:16px;opacity:.85;max-width:420px}
+.storyOv .sc ol{text-align:left;font-size:17px;line-height:1.8;margin:6px 0 0;padding-left:26px}
+.deskOnly{display:none!important}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--tb-green);margin-right:4px}.dot.pruefen{background:var(--tb-orange)}.dot.fehler{background:var(--tb-red)}
 /* Detail */
 .prev{margin:0 -16px 8px;background:var(--tb-panel2);min-height:120px;display:flex;align-items:center;justify-content:center;max-height:60vh;overflow:hidden}
@@ -164,6 +182,8 @@ body.dragging::after{content:'Rechnungen hier ablegen';position:fixed;inset:12px
   body.hasTabbar nav.tabbar button{flex:0 0 auto;align-items:center;flex-direction:row;justify-content:flex-start;gap:14px;padding:12px 14px;border-radius:12px;font-size:15px;min-height:0}
   body.hasTabbar nav.tabbar button span{font-size:15px}
   body.hasTabbar nav.tabbar button:hover{background:var(--tb-panel2)!important}
+  body.hasTabbar nav.tabbar .deskOnly{display:flex!important}
+  #btnMehr{display:none}
   body.hasTabbar nav.tabbar .plus{order:-1;margin-bottom:10px;background:var(--tb-acc-bg)!important;color:var(--tb-text)!important}
   body.hasTabbar main.igMain{max-width:1180px;padding:0 28px 40px}
   .dropHint{display:block}
@@ -299,6 +319,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 <header class="igHd">
   <h1 id="ttl">Belege<small id="sub">Rechnungsablage</small></h1>
   <button class="igBtn" id="btnView" title="Ansicht Raster/Feed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg></button>
+  <button class="igBtn" id="btnMehr" title="Mehr: Fragen, Rückblick, Inventar …"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></button>
   <button class="igBtn" id="btnSync" title="Aktualisieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
   <button class="igBtn themeBtn" title="Ansicht wechseln"></button>
   <button class="igBtn" id="btnSet" title="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 14.5a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h0a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v0a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg></button>
@@ -346,7 +367,27 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
     <section class="igSec"><h2>Fixkosten & Verträge</h2><div id="dVt"></div></section>
     <section class="igSec"><h2>Garantie & Gewährleistung</h2><div id="dGar"></div></section>
     <section class="igSec"><h2 id="dStH">Steuer</h2><div id="dSt"></div>
-      <div class="btns"><button class="igSecBtn" id="dStCsv">Steuer-Belege als CSV</button></div></section>
+      <div class="btns"><button class="igSecBtn" id="dStCsv">Steuer-Belege als CSV</button><button class="igSecBtn" id="dStPaket">Steuerpaket (PDF + ZIP)</button></div></section>
+  </section>
+
+  <!-- MEHR -->
+  <section class="view" id="v-mehr">
+    <div id="mehrStart">
+      <div class="tiles">
+        <button class="tile2" data-m="frage"><span class="em">💬</span><b>Frag deine Belege</b><small>„Was habe ich 2026 für Technik ausgegeben?“</small></button>
+        <button class="tile2" data-m="rueckblick"><span class="em">🎞️</span><b>Jahresrückblick</b><small>Dein Jahr in Stories</small></button>
+        <button class="tile2" data-m="inventar"><span class="em">🏠</span><b>Inventarliste</b><small>Für die Hausratversicherung</small></button>
+        <button class="tile2" data-m="rueckgaben"><span class="em">↩️</span><b>Rückgaben</b><small id="mtRueck">Offene Widerrufsfristen</small></button>
+        <button class="tile2" data-m="budget"><span class="em">🎯</span><b>Budgets</b><small>Monatslimit je Bereich</small></button>
+        <button class="tile2" data-m="preise"><span class="em">📈</span><b>Preisentwicklung</b><small>Was wurde teurer?</small></button>
+        <button class="tile2" data-m="abo"><span class="em">🔁</span><b>Abo-Finder</b><small id="mtAbo">Wiederkehrende Rechnungen</small></button>
+        <button class="tile2" data-m="steuer"><span class="em">🧾</span><b>Steuerpaket</b><small>Übersicht-PDF + alle Belege als ZIP</small></button>
+      </div>
+    </div>
+    <div id="mehrPanel" hidden>
+      <div style="display:flex;align-items:center;gap:6px;margin:10px 0 2px"><button class="igBtn" id="mehrBack" title="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button><b id="mehrTitel" style="font-size:18px"></b></div>
+      <div id="mehrInhalt"></div>
+    </div>
   </section>
 
   <!-- JOURNAL -->
@@ -387,6 +428,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   <button data-v="suche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Suche</span></button>
   <button id="tabScan" class="plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/></svg><span>Scannen</span></button>
   <button data-v="dash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Dashboard</span></button>
+  <button data-v="mehr" class="deskOnly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg><span>Mehr</span></button>
   <button data-v="journal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M15 3.5v4h4M9 12h7M9 15.5h7M9 8.5h3"/></svg><span>Ablage</span></button>
 </nav>
 
@@ -410,6 +452,9 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   <input type="file" id="fGal" accept="image/*" multiple>
   <input type="file" id="fPdf" accept="application/pdf,image/*">
 </div></div>
+
+<!-- Jahresrückblick -->
+<div class="storyOv" id="storyOv"><div class="bars" id="stBars"></div><button class="sx" id="stX">×</button><div class="sc" id="stSc"></div></div>
 
 <!-- Vorgang -->
 <div class="igSheet" id="vgSheet"><div class="box" id="vgBox"></div></div>
@@ -440,7 +485,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v1.5';
+const APP_VER = 'v1.6';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -753,7 +798,8 @@ function cardHtml(b) {
     (g ? '<span class="badge ' + g.cls + '">🛡 ' + esc(g.txt) + '</span>' : '') +
     (ab ? '<span class="badge ' + (b.summe < 0 ? 'g' : 'w') + '">' + (b.summe < 0 ? 'Guthaben' : 'Nachzahlung') + '</span>' : '') +
     (vtr ? '<span class="badge">' + (VART[(vtr.vertrag || {}).art] || '📄') + ' ' + esc(vtr.belegnr) + '</span>' : '') +
-    (b.duplikatVon ? '<span class="badge r">doppelt?</span>' : '') + '</div>' +
+    (b.duplikatVon ? '<span class="badge r">doppelt?</span>' : '') +
+    (rueckOffen(b) ? '<span class="badge ' + (tageBis(b.rueckgabeBis) <= 3 ? 'r' : '') + '">↩ bis ' + dDE(b.rueckgabeBis).slice(0, 6) + '</span>' : '') + '</div>' +
     '<div class="cTx"><div class="sum">' + (ab ? esc(ab.art || 'Abrechnung') + ' ' + (ab.zeitraumBis ? ab.zeitraumBis.slice(0, 4) : '') + ': ' + (b.summe < 0 ? eur(-b.summe) + ' Guthaben' : eur(b.summe) + ' Nachzahlung') : eur(b.summe)) + '</div>' +
     (ab && ab.neuerAbschlag ? '<div class="cap">Neuer Abschlag ' + eur(ab.neuerAbschlag) + (ab.abschlagAb ? ' ab ' + dDE(ab.abschlagAb) : '') + '</div>' : '') +
     (cap ? '<div class="cap"><b>' + esc(b.haendler || '') + '</b> ' + esc(cap) + '</div>' : '') +
@@ -969,8 +1015,18 @@ function renderDash() {
   // Kategorien
   const ks = Object.keys(cur.kat).sort((a, b) => cur.kat[b] - cur.kat[a]);
   const max = ks.length ? cur.kat[ks[0]] : 1;
+  const bud = (DATA.config || {}).budgets || {};
+  const budMon = S.dMode === 'jahr' ? 12 : 1;
+  const ueber = Object.keys(bud).filter(k => bud[k] > 0 && (cur.kat[k] || 0) >= bud[k] * budMon * 0.8);
+  if (ueber.length) $('#dSub').innerHTML += '<br><span class="up">🎯 ' + ueber.map(k => esc(k) + ' ' + Math.round((cur.kat[k] || 0) / (bud[k] * budMon) * 100) + ' %').join(' · ') + ' vom Budget</span>';
+  const bks = Object.keys(bud).filter(k => bud[k] > 0 && !cur.kat[k]);
+  bks.forEach(k => { cur.kat[k] = 0; ks.push(k); });
   $('#dCats').innerHTML = ks.map(k => {
     const v = cur.kat[k], pv = prv.kat[k] || 0;
+    const bg = bud[k] > 0 ? bud[k] * budMon : 0;
+    if (bg) return '<div class="cat" data-cat="' + esc(k) + '"><span class="e">' + (KAT[k] || '📦') + '</span>' +
+      '<div class="n">' + esc(k) + '<span' + (v > bg ? ' class="up"' : '') + '>' + Math.round(v / bg * 100) + ' % von ' + eur0(bg) + '</span></div>' +
+      '<span class="v">' + eur(v) + '</span><div class="bar"><i style="width:' + Math.min(100, Math.max(2, v / bg * 100)) + '%;' + (v > bg ? 'background:var(--tb-red)' : v > bg * 0.8 ? 'background:var(--tb-orange)' : '') + '"></i></div></div>';
     const tr = pv ? ((v - pv) / pv * 100) : null;
     return '<div class="cat" data-cat="' + esc(k) + '"><span class="e">' + (KAT[k] || '📦') + '</span>' +
       '<div class="n">' + esc(k) + '<span>' + (cur.total ? Math.round(v / cur.total * 100) : 0) + ' %' + (tr !== null && Math.abs(tr) >= 5 ? ' · ' + (tr > 0 ? '▲' : '▼') + Math.abs(tr).toFixed(0) + ' %' : '') + '</span></div>' +
@@ -1181,6 +1237,236 @@ async function vgAktion(a) {
   }
 }
 
+/* ---------- Extras ---------- */
+const rueckOffen = b => !!b.rueckgabeBis && !b.behalten && b.rueckgabeBis >= isoHeute();
+const DAUER_KAT = ['Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Freizeit', 'Kinder', 'Kleidung', 'Wohnen/Energie', 'Sonstiges', 'Auto'];
+const langlebigPos = (p, b) => p.betrag > 0 && (p.garantieMonate > 0 || (p.betrag >= 100 && DAUER_KAT.indexOf(p.kategorie || b.kategorie) >= 0));
+const langlebig = b => b.typ === 'rechnung' || !b.typ ? (b.positionen || []).some(p => langlebigPos(p, b)) : false;
+
+function reklamation(b) {
+  const gs = istGarantie(b) ? b : (b.garantieScheinId ? DATA.belege.find(x => x.id === b.garantieScheinId) : null);
+  const r = istGarantie(b) ? (b.rechnungId ? DATA.belege.find(x => x.id === b.rechnungId) : null) : b;
+  const g = (gs && gs.garantie) || {};
+  const pos = r ? (r.positionen || []).filter(p => langlebigPos(p, r)).sort((a, c) => c.betrag - a.betrag)[0] : null;
+  const produkt = [g.hersteller, g.modell || (pos && pos.text), g.produkt || (pos && pos.klartext)].filter(Boolean).join(' ') || 'den gekauften Artikel';
+  const datum = dDE((r && r.datum) || g.kaufdatum || b.datum);
+  const bis = (gs && gs.garantieBis) || (r && r.garantieBis) || b.garantieBis;
+  const betreff = 'Reklamation ' + produkt + (r && r.rechnungsnr ? ' – Rechnung ' + r.rechnungsnr : '') + ' vom ' + datum;
+  const text = 'Sehr geehrte Damen und Herren,\n\nam ' + datum + ' habe ich bei Ihnen ' + produkt + ' gekauft' +
+    (r ? ' (' + [r.rechnungsnr ? 'Rechnungsnr. ' + r.rechnungsnr : '', 'Betrag ' + eur(r.summe)].filter(Boolean).join(', ') + ')' : '') + '.' +
+    (g.seriennr ? ' Seriennummer: ' + g.seriennr + '.' : '') + '\n\nDas Gerät weist folgenden Mangel auf:\n[bitte beschreiben]\n\n' +
+    'Ich mache hiermit meine Ansprüche aus ' + (gs ? 'Garantie (gültig bis ' + dDE(bis) + ') bzw. ' : '') + 'gesetzlicher Gewährleistung geltend und bitte um Reparatur oder Ersatz. ' +
+    'Bitte teilen Sie mir das weitere Vorgehen mit. Eine Kopie des Kaufbelegs liegt bei.\n\nMit freundlichen Grüßen\nRico';
+  const url = 'mailto:?subject=' + encodeURIComponent(betreff) + '&body=' + encodeURIComponent(text);
+  if (BRIDGE && BRIDGE.openUrl) BRIDGE.openUrl(url); else location.href = url;
+  toast('Mail-Entwurf geöffnet – Beleg bitte als Anhang dazu (Original öffnen → teilen)', 6000);
+}
+
+function mehrPanel(titel, html) {
+  $('#mehrStart').hidden = true; $('#mehrPanel').hidden = false;
+  $('#mehrTitel').textContent = titel; $('#mehrInhalt').innerHTML = html; window.scrollTo(0, 0);
+}
+function renderMehrStart() {
+  $('#mehrStart').hidden = false; $('#mehrPanel').hidden = true;
+  const r = DATA.belege.filter(rueckOffen).length;
+  $('#mtRueck').textContent = r ? r + ' offen – nicht verpassen' : 'Keine offenen Fristen';
+  const a = aboFinder().length;
+  $('#mtAbo').textContent = a ? a + ' mögliche Abos ohne Vertrag' : 'Wiederkehrende Rechnungen';
+}
+function belegZeile(b, extra) {
+  return '<div class="res" data-open="' + b.id + '"><div class="th" data-th="' + b.id + '"><span class="em">' + belegEmoji(b) + '</span></div>' +
+    '<b>' + esc(b.haendler || 'Beleg') + '</b><span class="am">' + eur(b.summe) + '</span><small>' + dDE(b.datum) + (extra ? ' · ' + extra : '') + '</small></div>';
+}
+function mehr(m) {
+  if (m === 'frage') {
+    mehrPanel('💬 Frag deine Belege', '<input class="igIn" id="mq" type="search" placeholder="z. B. Wann habe ich die Waschmaschine gekauft?" enterkeyhint="send">' +
+      '<div class="btns"><button class="igPri" id="mqGo">Fragen</button></div>' +
+      '<div class="filt" style="margin-top:8px">' + ['Was habe ich dieses Jahr für die Kinder ausgegeben?', 'Welche Garantien laufen 2027 ab?', 'Wie viel kosten mich meine Verträge im Jahr?', 'Wann war ich zuletzt im Baumarkt?']
+        .map(q => '<button class="igSecBtn" data-mq="' + esc(q) + '" style="min-height:34px;font-size:13px;flex:1 1 100%;text-align:left">' + esc(q) + '</button>').join('') + '</div>' +
+      '<div id="mqAns"></div><div id="mqRes"></div>');
+    const go = async () => {
+      const q = $('#mq').value.trim(); if (!q) return;
+      $('#mqAns').innerHTML = '<div class="ans"><span class="spin" style="display:inline-block;width:16px;height:16px;border-width:2px;vertical-align:-3px"></span> Ich schaue in deine Belege …</div>'; $('#mqRes').innerHTML = '';
+      try {
+        const j = await api('frage', { q });
+        $('#mqAns').innerHTML = '<div class="ans">' + esc(j.antwort) + '</div>';
+        const l = (j.ids || []).map(id => DATA.belege.find(b => b.id === id)).filter(Boolean);
+        $('#mqRes').innerHTML = l.length ? '<div class="igH2">Dazu gehörende Belege</div>' + l.map(b => belegZeile(b)).join('') : '';
+        ladeThumbs(l.map(b => b.id));
+      } catch (e) { $('#mqAns').innerHTML = '<div class="ans">' + esc(e.message) + '</div>'; }
+    };
+    $('#mqGo').onclick = go; $('#mq').onkeydown = e => { if (e.key === 'Enter') go(); };
+    $$('[data-mq]').forEach(x => x.onclick = () => { $('#mq').value = x.dataset.mq; go(); });
+    setTimeout(() => $('#mq').focus(), 50);
+  }
+  if (m === 'rueckblick') {
+    const jahre = [...new Set(DATA.belege.filter(istAusgabe).map(b => (b.datum || '').slice(0, 4)))].sort().reverse();
+    if (!jahre.length) { toast('Noch keine Belege für einen Rückblick'); return; }
+    const y = new Date().getMonth() < 1 && jahre.includes(String(new Date().getFullYear() - 1)) ? String(new Date().getFullYear() - 1) : jahre[0];
+    mehrPanel('🎞️ Jahresrückblick', '<p class="igMut">Wähle ein Jahr – tippe rechts für weiter, links für zurück.</p><div class="filt">' + jahre.map(j => '<button class="igSecBtn" data-ry="' + j + '"' + (j === y ? ' style="background:var(--tb-acc-bg)"' : '') + '>' + j + '</button>').join('') + '</div>');
+    $$('[data-ry]').forEach(x => x.onclick = () => rueckblick(x.dataset.ry));
+    rueckblick(y);
+  }
+  if (m === 'inventar') {
+    const items = [];
+    DATA.belege.filter(b => istAusgabe(b) && !b.abrechnung).forEach(b => (b.positionen || []).forEach(p => { if (langlebigPos(p, b)) items.push({ b, p, kat: p.kategorie || b.kategorie }); }));
+    items.sort((a, c) => c.p.betrag - a.p.betrag);
+    const sum = items.reduce((s2, x) => s2 + x.p.betrag, 0);
+    const kats = [...new Set(items.map(x => x.kat))];
+    mehrPanel('🏠 Inventarliste', '<div class="hero" style="padding-top:6px"><div class="v">' + eur(sum) + '</div><div class="s">' + items.length + ' Gegenstände mit Kaufbeleg · Neuwert laut Rechnung</div></div>' +
+      '<input class="igIn" id="invQ" type="search" placeholder="Filtern …"><div id="invList"></div>' +
+      '<div class="btns"><button class="igSecBtn" id="invCsv">Als CSV für die Versicherung</button></div>' +
+      '<p class="igMut">Enthalten: Positionen mit Garantie oder ab 100 € in langlebigen Bereichen. Im Schadensfall hast du so Kaufpreis, Datum und Beleg sofort parat.</p>');
+    const zeig = () => {
+      const q = norm($('#invQ').value);
+      $('#invList').innerHTML = kats.map(k => {
+        const l = items.filter(x => x.kat === k && (!q || norm(x.p.text + ' ' + x.p.klartext + ' ' + x.b.haendler).indexOf(q) >= 0)); if (!l.length) return '';
+        return '<div class="igH2" style="margin-top:12px">' + (KAT[k] || '') + ' ' + esc(k) + ' · ' + eur(l.reduce((s2, x) => s2 + x.p.betrag, 0)) + '</div>' +
+          l.map(x => '<div class="lrow" data-open="' + x.b.id + '"><span>' + esc(x.p.klartext || x.p.text) + ' <small>· ' + esc(x.p.text !== x.p.klartext ? x.p.text : '') + ' ' + esc(x.b.haendler) + ' ' + dDE(x.b.datum) + (x.b.garantieBis && x.b.garantieBis >= isoHeute() ? ' · 🛡' : '') + '</small></span><b>' + eur(x.p.betrag) + '</b></div>').join('');
+      }).join('') || '<div class="igMut">Nichts gefunden.</div>';
+    };
+    $('#invQ').oninput = zeig; zeig();
+    $('#invCsv').onclick = () => download('Inventarliste_' + isoHeute() + '.csv', '\ufeff' + [['Gegenstand', 'Bezeichnung auf Beleg', 'Kategorie', 'Kaufdatum', 'Händler', 'Kaufpreis', 'Garantie bis', 'Beleg-Nr', 'Beleg']]
+      .concat(items.map(x => [x.p.klartext, x.p.text, x.kat, dDE(x.b.datum), x.b.haendler, num(x.p.betrag), dDE(x.b.garantieBis), x.b.belegnr, x.b.fileId ? 'https://drive.google.com/file/d/' + x.b.fileId + '/view' : '']))
+      .map(r => r.map(csvZ).join(';')).join('\r\n'));
+  }
+  if (m === 'rueckgaben') {
+    const l = DATA.belege.filter(rueckOffen).sort((a, c) => a.rueckgabeBis.localeCompare(c.rueckgabeBis));
+    mehrPanel('↩️ Offene Rückgaben', (l.length ? l.map(b => belegZeile(b, '<span class="' + (tageBis(b.rueckgabeBis) <= 3 ? 'up' : '') + '">Rückgabe bis ' + dDE(b.rueckgabeBis) + ' (' + tageBis(b.rueckgabeBis) + ' T.)</span>')).join('') : '<div class="empty"><div class="em">✅</div>Keine offenen Widerrufsfristen.</div>') +
+      '<p class="igMut">Online-Käufe erkennt die KI automatisch. Gerechnet ab Rechnungsdatum (14 Tage oder die Frist des Händlers) – ab Lieferung hast du meist ein paar Tage mehr. Erinnerung per Mail 3 Tage vorher. Im Beleg auf „Behalten“ tippen, dann verschwindet er hier.</p>');
+    ladeThumbs(l.map(b => b.id));
+  }
+  if (m === 'budget') {
+    const bud = Object.assign({}, (DATA.config || {}).budgets || {});
+    const mon = isoHeute().slice(0, 7), cur = summen(mon);
+    const ks = Object.keys(KAT).filter(k => k !== 'Sonstiges' || true);
+    mehrPanel('🎯 Budgets pro Monat', '<p class="igMut">Leer lassen = kein Budget. Ab 80 % wird es im Dashboard orange, über 100 % rot.</p>' +
+      ks.map(k => '<div class="cat" style="cursor:default"><span class="e">' + KAT[k] + '</span><div class="n">' + esc(k) + '<span>diesen Monat ' + eur0(cur.kat[k] || 0) + '</span></div>' +
+        '<span class="v"><input class="igIn" data-bud="' + esc(k) + '" type="number" inputmode="decimal" placeholder="–" value="' + (bud[k] || '') + '" style="width:96px;min-height:36px;padding:4px 8px;text-align:right"></span>' +
+        '<div class="bar"><i style="width:' + (bud[k] ? Math.min(100, (cur.kat[k] || 0) / bud[k] * 100) : 0) + '%"></i></div></div>').join('') +
+      '<div class="btns"><button class="igPri" id="budSave">Budgets speichern</button></div>');
+    $('#budSave').onclick = async () => {
+      const n = {}; $$('[data-bud]').forEach(i => { const v = zahl(i.value); if (v > 0) n[i.dataset.bud] = v; });
+      try { const j = await api('budgets', { budgets: n }); await setData(j); toast('Budgets gespeichert'); mehr('budget'); } catch (e) { toast(e.message, 4000); }
+    };
+  }
+  if (m === 'preise') {
+    const g = {};
+    DATA.belege.filter(b => istAusgabe(b) && !b.abrechnung).forEach(b => (b.positionen || []).forEach(p => {
+      if (!(p.betrag > 0)) return;
+      const k = norm(p.klartext || p.text).trim(); if (!k || k.length < 3) return;
+      const preis = p.betrag / (Number(p.menge) > 0 ? Number(p.menge) : 1);
+      (g[k] = g[k] || { name: p.klartext || p.text, l: [] }).l.push({ d: b.datum, p: preis, h: b.haendler, id: b.id });
+    }));
+    const list = Object.values(g).filter(x => x.l.length >= 3 && new Set(x.l.map(y => y.d)).size >= 3).map(x => {
+      x.l.sort((a, c) => a.d.localeCompare(c.d));
+      const erst = x.l.slice(0, Math.ceil(x.l.length / 3)), letzt = x.l.slice(-Math.ceil(x.l.length / 3));
+      const avg = a => a.reduce((s2, y) => s2 + y.p, 0) / a.length;
+      x.alt = avg(erst); x.neu = avg(letzt); x.ch = x.alt ? (x.neu - x.alt) / x.alt * 100 : 0; return x;
+    }).sort((a, c) => c.ch - a.ch);
+    const spark = l => { const W = 90, H = 24, mn = Math.min(...l.map(y => y.p)), mx = Math.max(...l.map(y => y.p)), r = mx - mn || 1;
+      return '<svg class="spark" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '"><polyline fill="none" stroke="var(--tb-acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' +
+        l.map((y, i) => (i / Math.max(1, l.length - 1) * (W - 4) + 2).toFixed(1) + ',' + (H - 3 - (y.p - mn) / r * (H - 6)).toFixed(1)).join(' ') + '"/></svg>'; };
+    mehrPanel('📈 Preisentwicklung', '<input class="igIn" id="prQ" type="search" placeholder="z. B. Milch, Butter, Kaffee …"><div id="prList"></div>' +
+      '<p class="igMut">Artikel, die du mindestens 3-mal gekauft hast. Verglichen wird der Durchschnittspreis der ersten mit dem der letzten Käufe (Stückpreis).</p>');
+    const zeig = () => { const q = norm($('#prQ').value);
+      $('#prList').innerHTML = list.filter(x => !q || norm(x.name).indexOf(q) >= 0).slice(0, 200).map(x =>
+        '<div class="lrow" style="align-items:center" data-q="' + esc(x.name) + '"><span>' + esc(x.name) + ' <small>· ' + x.l.length + '× · ' + eur(x.alt) + ' → ' + eur(x.neu) + '</small></span>' + spark(x.l) +
+        '<b class="' + (x.ch > 3 ? 'up' : x.ch < -3 ? 'down' : '') + '" style="min-width:58px;text-align:right">' + (x.ch > 0 ? '+' : '') + x.ch.toFixed(0) + ' %</b></div>').join('') ||
+        '<div class="empty"><div class="em">🛒</div>Noch zu wenige wiederholte Käufe. Das füllt sich mit der Zeit.</div>'; };
+    $('#prQ').oninput = zeig; zeig();
+  }
+  if (m === 'abo') {
+    const l = aboFinder();
+    mehrPanel('🔁 Abo-Finder', (l.length ? l.map((a, i) => '<div class="vc" style="cursor:default"><span class="e">' + (VART[a.art] || '🔁') + '</span><b>' + esc(a.haendler) + '</b><span class="am">' + eur(a.betrag) + '<small style="font-weight:500"> ' + esc(INT_KURZ[a.intervall]) + '</small></span>' +
+      '<small class="bd">' + a.belege.length + ' Rechnungen seit ' + dDE(a.belege[0].datum) + ' · ' + esc(INTERVALL[a.intervall]) + ' · Vorschlag: ' + esc(a.art) + '</small>' +
+      '<span class="bd"><button class="igSecBtn" data-abo="' + i + '" style="min-height:32px;padding:4px 12px;margin-top:4px">Als Vertrag anlegen</button></span></div>').join('')
+      : '<div class="empty"><div class="em">🔍</div>Keine wiederkehrenden Rechnungen ohne Vertrag gefunden.</div>') +
+      '<p class="igMut">Gesucht werden Händler mit mindestens 3 Rechnungen in regelmäßigem Abstand (monatlich, vierteljährlich, halbjährlich, jährlich) und ähnlichem Betrag, für die es noch keinen Vertrag gibt. Abos ohne Rechnung (z. B. nur per Lastschrift) kann die App nicht sehen.</p>');
+    $$('[data-abo]').forEach(x => x.onclick = async () => {
+      const a = l[+x.dataset.abo]; x.disabled = true;
+      try {
+        const j = await api('vertragNeu', { daten: { haendler: a.haendler, art: a.art, beitrag: a.betrag, intervallMonate: a.intervall, beginn: a.belege[0].datum, kategorie: a.kat, rechnungIds: a.belege.map(b => b.id) } });
+        await setData(j); toast('Vertrag angelegt – bitte Laufzeit und Frist prüfen'); openDetail(j.beleg.id);
+      } catch (e) { toast(e.message, 4000); x.disabled = false; }
+    });
+  }
+  if (m === 'steuer') {
+    const jahre = [...new Set(DATA.belege.filter(b => b.steuer).map(b => (b.datum || '').slice(0, 4)))].sort().reverse();
+    mehrPanel('🧾 Steuerpaket', '<p class="igMut">Erstellt in Drive unter „Steuer/&lt;Jahr&gt;“ eine Übersicht als PDF (mit Summen je Art, §35a-Arbeitskosten) und eine ZIP-Datei mit allen markierten Belegen – fertig für die Steuererklärung oder den Steuerberater.</p>' +
+      (jahre.length ? jahre.map(j => { const n = DATA.belege.filter(b => b.steuer && (b.datum || '').startsWith(j)).length; return '<div class="lrow" style="align-items:center;cursor:default"><span>' + j + ' <small>· ' + n + ' Belege</small></span><button class="igSecBtn" data-sp="' + j + '" style="min-height:34px">Erstellen</button></div>'; }).join('')
+        : '<div class="empty"><div class="em">🧾</div>Noch keine Belege als steuerrelevant markiert. Das macht die KI automatisch (z. B. Handwerker, Nebenkosten-§35a) oder du im Beleg unter „Bearbeiten → Steuer“.</div>') + '<div id="spRes"></div>');
+    $$('[data-sp]').forEach(x => x.onclick = () => steuerpaket(x.dataset.sp));
+  }
+}
+async function steuerpaket(jahr) {
+  toast('Steuerpaket ' + jahr + ' wird erstellt …', 15000);
+  try {
+    const j = await api('steuerpaket', { jahr });
+    const html = '<div class="ans">✅ Steuerpaket ' + jahr + ' mit ' + j.anzahl + ' Belegen liegt in Drive.</div><div class="btns"><button class="igSecBtn" data-url="' + esc(j.pdf) + '">Übersicht (PDF)</button><button class="igSecBtn" data-url="' + esc(j.zip) + '">Alle Belege (ZIP)</button><button class="igSecBtn" data-url="' + esc(j.ordner) + '">Ordner öffnen</button></div>';
+    if ($('#spRes')) $('#spRes').innerHTML = html; else { show('mehr'); mehrPanel('🧾 Steuerpaket', html); }
+    toast('Steuerpaket erstellt');
+  } catch (e) { toast(e.message, 5000); }
+}
+function aboFinder() {
+  const key = h => norm(h).replace(/gmbh|ag|kg|se|co|online|shop|de\b/g, ' ').trim().split(/\s+/).slice(0, 2).join(' ');
+  const vt = new Set(DATA.belege.filter(istVertrag).map(b => key(b.haendler)));
+  const gr = {};
+  DATA.belege.filter(b => istAusgabe(b) && !b.vertragId && !b.abrechnung && b.kategorie !== 'Lebensmittel' && b.summe > 0).forEach(b => { (gr[key(b.haendler)] = gr[key(b.haendler)] || []).push(b); });
+  const out = [];
+  Object.keys(gr).forEach(k => {
+    if (!k || vt.has(k)) return;
+    const l = gr[k].sort((a, c) => a.datum.localeCompare(c.datum)); if (l.length < 3) return;
+    const diffs = l.slice(1).map((b, i) => (new Date(b.datum) - new Date(l[i].datum)) / 864e5).sort((a, c) => a - c);
+    const med = diffs[Math.floor(diffs.length / 2)];
+    const iv = med >= 25 && med <= 36 ? 1 : med >= 80 && med <= 100 ? 3 : med >= 170 && med <= 195 ? 6 : med >= 345 && med <= 385 ? 12 : 0; if (!iv) return;
+    const bet = l.map(b => b.summe).sort((a, c) => a - c), mb = bet[Math.floor(bet.length / 2)];
+    if (l.filter(b => Math.abs(b.summe - mb) / mb <= 0.2).length < l.length * 0.7) return;
+    const kat = l[l.length - 1].kategorie;
+    const art = kat === 'Telefon/Internet' ? 'Handy' : kat === 'Versicherungen' ? 'Versicherung' : kat === 'Freizeit' ? 'Streaming/Abo' : kat === 'Wohnen/Energie' ? 'Strom' : 'Sonstiger Vertrag';
+    out.push({ haendler: l[l.length - 1].haendler, belege: l, intervall: iv, betrag: Math.round(mb * 100) / 100, kat, art });
+  });
+  return out.sort((a, c) => c.betrag / c.intervall - a.betrag / a.intervall);
+}
+let ST = { i: 0, slides: [], t: null };
+function rueckblick(y) {
+  const l = DATA.belege.filter(b => istAusgabe(b) && (b.datum || '').startsWith(y));
+  const vor = summen(String(+y - 1)), cur = summen(y);
+  const top = Object.keys(cur.kat).sort((a, c) => cur.kat[c] - cur.kat[a]).slice(0, 3);
+  const th = Object.keys(cur.haendler).sort((a, c) => cur.haendler[c].n - cur.haendler[a].n).slice(0, 3);
+  const groesst = l.filter(b => !b.abrechnung).sort((a, c) => c.summe - a.summe)[0];
+  const mon = {}; l.forEach(b => { const m = +b.datum.slice(5, 7) - 1; mon[m] = (mon[m] || 0) + (Number(b.summe) || 0); });
+  const mm = Object.keys(mon).sort((a, c) => mon[c] - mon[a])[0];
+  const art = {}; l.forEach(b => (b.positionen || []).forEach(p => { const k = p.klartext || p.text; if (k && p.betrag > 0) art[k] = (art[k] || 0) + (Number(p.menge) || 1); }));
+  const lieb = Object.keys(art).sort((a, c) => art[c] - art[a])[0];
+  const vt = DATA.belege.filter(b => istVertrag(b) && vertragStatus(b).aktiv), fix = vt.reduce((s2, b) => s2 + proMonat(b.vertrag || {}), 0);
+  const gar = DATA.belege.filter(b => b.garantieBis && b.garantieBis >= isoHeute() && (b.datum || '').startsWith(y) && !(istGarantie(b) && b.rechnungId)).length;
+  const sl = [
+    '<div class="em">🎞️</div><h3>Dein Jahr ' + y + '</h3><p>in Belegen</p>',
+    '<p>Du hast ' + y + ' ausgegeben</p><div class="big">' + eur0(cur.total) + '</div><p>' + cur.n + ' Belege' + (vor.total ? ' · ' + (cur.total > vor.total ? '▲ ' : '▼ ') + Math.abs((cur.total - vor.total) / vor.total * 100).toFixed(0) + ' % zum Vorjahr' : '') + '</p>',
+    top.length ? '<h3>Deine Top-Bereiche</h3><ol>' + top.map(k => '<li>' + (KAT[k] || '') + ' ' + esc(k) + ' – ' + eur0(cur.kat[k]) + '</li>').join('') + '</ol>' : '',
+    th.length ? '<h3>Deine Lieblingshändler</h3><ol>' + th.map(h => '<li>' + esc(h) + ' – ' + cur.haendler[h].n + '×</li>').join('') + '</ol>' : '',
+    groesst ? '<div class="em">' + belegEmoji(groesst) + '</div><p>Größte Anschaffung</p><h3>' + esc(((groesst.positionen || []).sort((a, c) => c.betrag - a.betrag)[0] || {}).klartext || groesst.haendler) + '</h3><div class="big" style="font-size:40px">' + eur0(groesst.summe) + '</div><p>' + esc(groesst.haendler) + ' · ' + dDE(groesst.datum) + '</p>' : '',
+    mm !== undefined ? '<p>Teuerster Monat</p><h3>' + MON[mm] + '</h3><div class="big" style="font-size:40px">' + eur0(mon[mm]) + '</div>' : '',
+    lieb ? '<div class="em">🛒</div><p>Am häufigsten gekauft</p><h3>' + esc(lieb) + '</h3><p>' + art[lieb] + '×</p>' : '',
+    vt.length ? '<div class="em">📄</div><p>Deine laufenden Verträge</p><div class="big" style="font-size:40px">' + eur0(fix) + '<span style="font-size:18px"> /Monat</span></div><p>' + vt.length + ' Verträge · ' + eur0(fix * 12) + ' im Jahr</p>' : '',
+    '<div class="em">🛡️</div><p>' + gar + ' Käufe aus ' + y + ' haben noch Garantie</p><p style="margin-top:18px">Bis nächstes Jahr! 👋</p>'
+  ].filter(Boolean);
+  ST = { i: 0, slides: sl, t: null };
+  $('#stBars').innerHTML = sl.map(() => '<i><b></b></i>').join('');
+  $('#storyOv').classList.add('open'); stZeig();
+}
+function stZeig() {
+  clearTimeout(ST.t);
+  if (ST.i >= ST.slides.length) { stZu(); return; }
+  if (ST.i < 0) ST.i = 0;
+  $('#stSc').innerHTML = ST.slides[ST.i];
+  $$('#stBars i').forEach((x, k) => { x.className = k < ST.i ? 'done' : ''; });
+  const cur = $$('#stBars i')[ST.i]; void cur.offsetWidth; cur.className = 'cur';
+  ST.t = setTimeout(() => { ST.i++; stZeig(); }, 6000);
+}
+function stZu() { clearTimeout(ST.t); $('#storyOv').classList.remove('open'); }
+
 /* ---------- CSV / Dateien ---------- */
 const csvZ = v => { const s = String(v == null ? '' : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const num = n => (Number(n) || 0).toFixed(2).replace('.', ',');
@@ -1292,9 +1578,11 @@ function renderDetail() {
       h += row('Status', st ? '<span class="' + (st.cls === 'r' ? 'up' : '') + '">' + esc(st.txt) + '</span>' : '') +
         row('Produkt', esc(g.produkt)) + row('Hersteller', esc(g.hersteller)) + row('Modell', esc(g.modell)) + row('Seriennummer', esc(g.seriennr)) +
         row('Kaufdatum', dDE(g.kaufdatum)) + row('Garantiedauer', g.garantieMonate ? g.garantieMonate + ' Monate' : '') + row('Bedingungen', esc(g.bedingungen)) +
+        (b.anleitung ? row('Bedienungsanleitung', '<a href="#" data-url="' + esc(b.anleitung.url) + '" style="color:var(--tb-blue)">📘 ' + esc(b.anleitung.titel || 'öffnen') + '</a>') : '') +
         row('Kaufrechnung', r ? '<a href="#" data-open="' + r.id + '" style="color:var(--tb-blue)">🧾 ' + esc(r.haendler) + ' · ' + eur(r.summe) + ' · ' + dDE(r.datum) + '</a>' : 'noch nicht zugeordnet') +
         row('Belegnummer', esc(b.belegnr)) + row('Notiz', esc(b.notiz));
       h += '<div class="btns"><button class="igPri" data-act="edit">Bearbeiten</button>' + (b.fileId ? '<button class="igSecBtn" data-orig="' + b.id + '">Original öffnen</button>' : '') + '</div>';
+      h += '<div class="btns"><button class="igSecBtn" data-act="anleitung">📘 Anleitung suchen</button>' + (st && st.cls ? '<button class="igSecBtn" data-act="reklam">✉️ Reklamieren</button>' : '') + '</div>';
       h += '<div class="btns"><button class="igSecBtn" data-act="re">Neu erkennen</button><button class="igSecBtn danger" data-act="del">Löschen</button></div>';
     } else if (istSchreiben(b)) {
       const w = b.schreiben || {}, f = fristInfo(b);
@@ -1329,7 +1617,12 @@ function renderDetail() {
         row('Garantie', g ? (g.cls === 'r' ? '<span class="up">' : '') + 'bis ' + dDE(b.garantieBis) + (g.cls === 'r' ? '</span>' : '') : '') +
         row('Notiz', esc(b.notiz)) + row('Erfasst', esc(new Date(b.erfasst).toLocaleString('de-DE')) + (b.quelle === 'mail' ? ' · per Mail' : b.quelle === 'app' ? ' · App' : ' · Drive')) +
         (b.mail ? row('Mail', esc(b.mail.betreff)) : '');
+      if (b.rueckgabeBis) h += row('Rückgabe/Widerruf bis', b.behalten ? dDE(b.rueckgabeBis) + ' · behalten ✅' : '<span class="' + (rueckOffen(b) && tageBis(b.rueckgabeBis) <= 3 ? 'up' : '') + '">' + dDE(b.rueckgabeBis) + (rueckOffen(b) ? ' (noch ' + tageBis(b.rueckgabeBis) + ' T.)' : ' (abgelaufen)') + '</span>');
+      if (b.anleitung) h += row('Bedienungsanleitung', '<a href="#" data-url="' + esc(b.anleitung.url) + '" style="color:var(--tb-blue)">📘 ' + esc(b.anleitung.titel || 'öffnen') + '</a>');
       h += '<div class="btns"><button class="igPri" data-act="edit">Bearbeiten</button><button class="igSecBtn" data-orig="' + b.id + '">Original öffnen</button></div>';
+      h += '<div class="btns">' + (rueckOffen(b) ? '<button class="igSecBtn" data-act="behalten">Behalten (keine Rückgabe)</button>' : '') +
+        (garStatus(b) && garStatus(b).cls ? '<button class="igSecBtn" data-act="reklam">✉️ Reklamieren</button>' : '') +
+        (langlebig(b) ? '<button class="igSecBtn" data-act="anleitung">📘 ' + (b.anleitung ? 'Anleitung neu suchen' : 'Anleitung suchen') + '</button>' : '') + '</div>';
       h += '<div class="btns"><button class="igSecBtn" data-act="re">Neu erkennen</button><button class="igSecBtn danger" data-act="del">Löschen</button></div>';
     }
     if ((b.positionen || []).length) {
@@ -1441,6 +1734,14 @@ async function detAktion(a) {
         positionen: (b.positionen || []).map((p, i) => { const s2 = document.querySelector('[data-pk="' + i + '"]'); return Object.assign({}, p, s2 ? { kategorie: s2.value } : {}); }) });
       await speichereBeleg(neu, $('#eLern') && $('#eLern').checked);
     }
+    return;
+  }
+  if (a === 'behalten') { await speichereBeleg({ id: b.id, behalten: true }, false); return; }
+  if (a === 'reklam') { reklamation(b); return; }
+  if (a === 'anleitung') {
+    toast('Suche Bedienungsanleitung …', 9000);
+    try { const j = await api('anleitung', { id: b.id }); lokalUpdate(j.beleg); DET = j.beleg; renderDetail(); ladeVorschau(DET); toast('Anleitung gefunden'); }
+    catch (e) { toast(e.message, 4000); }
     return;
   }
   if (a === 'fristok') { await speichereBeleg({ id: b.id, schreiben: Object.assign({}, b.schreiben, { erledigt: true }) }, false); return; }
@@ -1605,11 +1906,12 @@ function show(v) {
   $$('.view').forEach(el => el.classList.toggle('on', el.id === 'v-' + v));
   $$('.tabbar [data-v]').forEach(b => b.classList.toggle('act', b.dataset.v === v));
   $('#btnView').hidden = v !== 'feed';
-  $('#sub').textContent = { feed: 'Rechnungsablage', suche: 'Suche in allen Positionen', dash: 'Ausgaben-Übersicht', journal: 'Belegjournal & Verträge' }[v];
+  $('#sub').textContent = { feed: 'Rechnungsablage', suche: 'Suche in allen Positionen', dash: 'Ausgaben-Übersicht', journal: 'Belegjournal & Verträge', mehr: 'Extras' }[v];
   if (v === 'suche') setTimeout(() => $('#q').focus(), 50);
   renderView(); window.scrollTo(0, 0);
 }
 function renderView() {
+  if (S.view === 'mehr') renderMehrStart();
   if (S.view === 'feed') renderFeed();
   if (S.view === 'dash') renderDash();
   if (S.view === 'journal') { if (S.jTab === 'vertraege') renderVertraege(); else if (S.jTab === 'vorgaenge') renderVorgaenge(); else renderJournal(); }
@@ -1669,6 +1971,12 @@ $('#dStCsv').onclick = () => { const y = String(S.dDate.getFullYear()); download
 $$('#jSeg button').forEach(x => x.onclick = () => showJ(x.dataset.j));
 $('#vFilt').onchange = renderVertraege;
 $('#vgFilt').onchange = renderVorgaenge;
+$('#btnMehr').onclick = () => show('mehr');
+$('#mehrBack').onclick = renderMehrStart;
+$$('[data-m]').forEach(x => x.onclick = () => mehr(x.dataset.m));
+$('#dStPaket').onclick = () => steuerpaket(String(S.dDate.getFullYear()));
+$('#stX').onclick = e => { e.stopPropagation(); stZu(); };
+$('#storyOv').onclick = e => { if (e.target.id === 'stX') return; ST.i += e.clientX < innerWidth / 3 ? -1 : 1; stZeig(); };
 $('#vgNeu').onclick = async () => {
   const t = prompt('Titel des Vorgangs (z. B. „Wasserschaden Küche – Hausverwaltung“):'); if (!t) return;
   try { const j = await api('vorgang', { vorgang: { titel: t.trim() } }); await setData(j); openVorgang(j.vorgang.id); } catch (e) { toast(e.message, 4000); }
@@ -1711,7 +2019,7 @@ window.addEventListener('drop', async e => {
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (S.lastSync || 0) > 60000) { S.lastSync = Date.now(); sync(true); } });
 // Android: Zurück-Taste
-window.onAndroidBack = () => { if ($$('.igSheet.open').length) { closeSheets(); return true; } if (S.view !== 'feed') { show('feed'); return true; } if (S.filter) { S.filter = ''; renderFeed(); return true; } return false; };
+window.onAndroidBack = () => { if ($('#storyOv').classList.contains('open')) { stZu(); return true; } if (S.view === 'mehr' && !$('#mehrPanel').hidden) { renderMehrStart(); return true; } if ($$('.igSheet.open').length) { closeSheets(); return true; } if (S.view !== 'feed') { show('feed'); return true; } if (S.filter) { S.filter = ''; renderFeed(); return true; } return false; };
 // Android: geteilte Datei („Teilen → Belege“)
 window.onSharedFile = (name, mime, dataUrl) => {
   if (mime && mime.startsWith('image/')) { fetch(dataUrl).then(r => r.blob()).then(b => { addPages([new File([b], name, { type: mime })]).then(() => openSheet('scanSheet')); }); }
