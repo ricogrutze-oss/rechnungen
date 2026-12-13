@@ -19,6 +19,9 @@
  */
 
 // ===== HIER EINTRAGEN =====
+// Nur beim ersten „einrichten“ nötig: die Werte werden danach fest im Skript gespeichert
+// (Projekteinstellungen → Skripteigenschaften). Automatische Updates von GitHub
+// überschreiben diesen Block mit leeren Werten – die gespeicherten Einstellungen bleiben.
 const ORDNER_LINK = '';   // Link zu deinem Drive-Ordner, z. B. https://drive.google.com/drive/folders/1AbC...
 const GEMINI_KEY  = '';   // API-Schlüssel von https://aistudio.google.com/apikey
 
@@ -27,7 +30,7 @@ const MAIL_ADRESSE = '';   // z. B. 'rico.mustermann@web.de' – leer = Mail-Imp
 const MAIL_LOESCHEN = true; // verarbeitete weitergeleitete Mails danach in den Gmail-Papierkorb (Original bleibt bei Web.de)
 // ==========================
 
-const VERSION = '1.6';
+const VERSION = '1.7';
 const KATEGORIEN = [
   'Lebensmittel', 'Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Auto', 'Kinder',
   'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Telefon/Internet',
@@ -87,7 +90,7 @@ function einrichten() {
 
   vorgangsBlatt_();
   if (MAIL_ADRESSE) P.setProperty('MAIL_ADRESSE', MAIL_ADRESSE.trim().toLowerCase());
-  P.setProperty('MAIL_LOESCHEN', MAIL_LOESCHEN ? 'true' : 'false');
+  if (ORDNER_LINK) P.setProperty('MAIL_LOESCHEN', MAIL_LOESCHEN ? 'true' : 'false');
 
   // Zugangscode für die App
   if (!P.getProperty('APP_TOKEN')) {
@@ -201,7 +204,7 @@ function config_() {
     eingangOffen: eingangAnzahl_(),
     budgets: (() => { try { return JSON.parse(P.getProperty('BUDGETS') || '{}'); } catch (e) { return {}; } })(),
     mailAdresse: MAIL_ADRESSE || P.getProperty('MAIL_ADRESSE') || '',
-    mailLoeschen: MAIL_LOESCHEN,
+    mailLoeschen: mailLoeschen_(),
     mailLetzter: (() => { try { return JSON.parse(P.getProperty('MAIL_LAST') || 'null'); } catch (e) { return null; } })(),
     mail: P.getProperty('MAIL_REMINDER') === 'true'
   };
@@ -1210,6 +1213,8 @@ function vorgangListeFuerKi_() {
 /*  Mail-Import (Gmail)                                               */
 /* ================================================================== */
 
+function mailLoeschen_() { const v = P.getProperty('MAIL_LOESCHEN'); return v ? v === 'true' : MAIL_LOESCHEN; }
+
 function gmailLabel_(name) { return GmailApp.getUserLabelByName(name) || GmailApp.createLabel(name); }
 
 /**
@@ -1245,7 +1250,7 @@ function mailImport_(max) {
     if (fehler) continue;                     // beim nächsten Lauf erneut versuchen
     th.addLabel(erledigt);
     const weitergeleitet = adr && th.getMessages().some(m => (m.getTo() + ' ' + m.getFrom()).toLowerCase().indexOf(adr) >= 0);
-    if (weitergeleitet && MAIL_LOESCHEN) th.moveToTrash(); else th.moveToArchive();
+    if (weitergeleitet && mailLoeschen_()) th.moveToTrash(); else th.moveToArchive();
   }
   const alt = (() => { try { return JSON.parse(P.getProperty('MAIL_LAST') || '{}'); } catch (e) { return {}; } })();
   st.gesamtImportiert = (alt.gesamtImportiert || 0) + st.importiert;

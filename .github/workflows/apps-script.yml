@@ -1,0 +1,62 @@
+name: Apps-Script aktualisieren
+
+# Spielt apps-script/ per clasp in dein Google-Apps-Script ein und aktualisiert
+# die bestehende Web-App-Bereitstellung (die URL bleibt gleich).
+# Benötigte Repo-Secrets: CLASPRC_JSON (Inhalt von ~/.clasprc.json nach "clasp login")
+# und SCRIPT_ID (Projekteinstellungen → Skript-ID). Optional: DEPLOYMENT_ID.
+
+on:
+  push:
+    branches: [main, master]
+    paths: ["apps-script/**", ".github/workflows/apps-script.yml"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: apps-script
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+      SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+      DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID || 'AKfycbyfoKAEnO8X5D1sG3ISn6OsM060xqsw0Ffks-PPfkQmlN_1SJyyK9SSFwwaX8WUwwxMPg' }}
+    steps:
+      - name: Einrichtung prüfen
+        id: check
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ]; then
+            echo "::warning::Secrets CLASPRC_JSON und/oder SCRIPT_ID fehlen – automatisches Einspielen übersprungen (siehe README)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ok == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ok == 'true'
+        with:
+          node-version: "20"
+
+      - name: Zugang einrichten
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          printf '{"scriptId":"%s","rootDir":"apps-script"}' "$SCRIPT_ID" > .clasp.json
+
+      - name: Code einspielen
+        if: steps.check.outputs.ok == 'true'
+        run: npx --yes @google/clasp@2.4.2 push --force
+
+      - name: Neue Version bereitstellen (gleiche URL)
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          VER=$(grep -oP "const VERSION = '\K[^']+" apps-script/Code.gs || echo "?")
+          npx --yes @google/clasp@2.4.2 deploy --deploymentId "$DEPLOYMENT_ID" --description "Belege $VER · ${GITHUB_SHA::7}"
+
+      - name: Aufräumen
+        if: always()
+        run: rm -f ~/.clasprc.json .clasp.json

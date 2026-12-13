@@ -49,6 +49,21 @@ In Google Drive einen Ordner anlegen, z. B. **Rechnungen**. Ordner öffnen und d
 
 **Code später aktualisieren:** Code einfügen → Speichern → **Bereitstellen → Bereitstellungen verwalten → ✏️ → Version: Neue Version → Bereitstellen**. Die URL bleibt gleich.
 
+### 3b. Automatische Updates des Hintergrunddienstes (optional, einmalig)
+
+Damit Änderungen an `apps-script/` automatisch in dein Apps-Script kommen (gleiche URL, kein Copy & Paste mehr):
+
+1. **Apps-Script-API einschalten:** <https://script.google.com/home/usersettings> → „Google Apps Script API“ → **An**.
+2. **Anmelden (am PC, einmalig):** Node.js installieren (<https://nodejs.org>, LTS), dann in der Eingabeaufforderung
+   `npx @google/clasp@2.4.2 login` → Browser öffnet sich → mit deinem Google-Konto anmelden → Zulassen.
+   Danach liegt die Datei `C:\Users\<Name>\.clasprc.json` (Mac/Linux: `~/.clasprc.json`) auf dem PC.
+3. **Zwei Secrets im Repo anlegen:** GitHub → Repo **rechnungen** → Settings → Secrets and variables → Actions → New repository secret
+   - `CLASPRC_JSON` = kompletter Inhalt der Datei `.clasprc.json`
+   - `SCRIPT_ID` = Apps-Script → ⚙️ Projekteinstellungen → **Skript-ID**
+4. Fertig. Test: GitHub → Actions → „Apps-Script aktualisieren“ → Run workflow.
+
+Deine Einstellungen (Ordner, Gemini-Schlüssel, Mail-Adresse) sind nach dem ersten „einrichten“ fest im Skript gespeichert und werden durch Updates nicht überschrieben. Braucht ein Update neue Google-Berechtigungen, einmal von Hand „einrichten“ ausführen.
+
 ### 4. App bauen (GitHub)
 1. Auf GitHub ein neues Repository **rechnungen** anlegen.
 2. Alle Dateien aus diesem Ordner hochladen (inkl. `.github/workflows/apk.yml`).
