@@ -18,6 +18,14 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import org.json.JSONObject
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Belege – Android-Hülle.
@@ -37,6 +45,7 @@ class MainActivity : Activity() {
         private const val START = "https://$HOST/index.html"
         private const val REQ_FILE = 41
         private const val REQ_CAMERA = 42
+        private const val REQ_SCAN = 43
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -132,8 +141,45 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Google-Dokumentenscanner starten (Play-Dienste). Ergebnis seitenweise an die Oberfläche. */
+    private fun startScanner() {
+        val options = GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setPageLimit(20)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
+        GmsDocumentScanning.getClient(options).getStartScanIntent(this)
+            .addOnSuccessListener { sender ->
+                try { startIntentSenderForResult(sender, REQ_SCAN, null, 0, 0, 0) }
+                catch (e: Exception) { scanFehler(e.message) }
+            }
+            .addOnFailureListener { e -> scanFehler(e.message) }
+    }
+
+    private fun scanFehler(msg: String?) = runOnUiThread {
+        web.evaluateJavascript("window.onScanFehler && window.onScanFehler(${JSONObject.quote(msg ?: "")})", null)
+    }
+
+    private fun scanErgebnis(data: Intent?) {
+        val res = GmsDocumentScanningResult.fromActivityResultIntent(data) ?: return
+        val pages = res.pages ?: return
+        Thread {
+            pages.forEachIndexed { i, page ->
+                try {
+                    val bytes = contentResolver.openInputStream(page.imageUri)?.use { it.readBytes() }
+                    if (bytes != null) {
+                        val url = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                        runOnUiThread { web.evaluateJavascript("window.onScanPage && window.onScanPage(${JSONObject.quote(url)}, ${i + 1}, ${pages.size})", null) }
+                    }
+                } catch (e: Exception) { scanFehler(e.message) }
+            }
+        }.start()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SCAN) { if (resultCode == RESULT_OK) scanErgebnis(data); return }
         val cb = fileCallback ?: return
         fileCallback = null
         when (requestCode) {
@@ -202,7 +248,71 @@ class MainActivity : Activity() {
 
     private fun toast(t: String) = runOnUiThread { Toast.makeText(this, t, Toast.LENGTH_LONG).show() }
 
+    /** Lädt die neue APK herunter und startet die Installation. */
+    private fun updateInstallieren(url: String) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            toast("Bitte „Apps aus dieser Quelle zulassen“ aktivieren und dann erneut auf Installieren tippen")
+            runOnUiThread { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+            return
+        }
+        Thread {
+            try {
+                val dir = File(cacheDir, "updates").apply { mkdirs() }
+                val ziel = File(dir, "Belege.apk")
+                var con = URL(url).openConnection() as HttpURLConnection
+                con.instanceFollowRedirects = true
+                var hops = 0
+                while (con.responseCode in 300..399 && hops++ < 5) {
+                    val next = con.getHeaderField("Location"); con.disconnect()
+                    con = URL(next).openConnection() as HttpURLConnection
+                }
+                val laenge = con.contentLengthLong
+                var gelesen = 0L
+                var letzte = -1
+                con.inputStream.use { inp ->
+                    ziel.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = inp.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            gelesen += n
+                            val pct = if (laenge > 0) (gelesen * 100 / laenge).toInt() else -1
+                            if (pct != letzte && pct % 5 == 0) {
+                                letzte = pct
+                                runOnUiThread { web.evaluateJavascript("window.onUpdateFortschritt && window.onUpdateFortschritt($pct)", null) }
+                            }
+                        }
+                    }
+                }
+                con.disconnect()
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", ziel)
+                val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                runOnUiThread { startActivity(i) }
+            } catch (e: Exception) {
+                toast("Update fehlgeschlagen: ${e.message}")
+                runOnUiThread { web.evaluateJavascript("window.onUpdateFortschritt && window.onUpdateFortschritt(-2)", null) }
+            }
+        }.start()
+    }
+
     inner class Bridge {
+        @JavascriptInterface
+        fun scanDocument(): Boolean {
+            runOnUiThread { startScanner() }
+            return true
+        }
+
+        @JavascriptInterface
+        fun getVersion(): String = try {
+            val pi = packageManager.getPackageInfo(packageName, 0)
+            pi.versionName + "|" + pi.longVersionCode
+        } catch (e: Exception) { "?|0" }
+
+        @JavascriptInterface
+        fun installUpdate(url: String) = updateInstallieren(url)
+
         @JavascriptInterface
         fun openUrl(url: String) = runOnUiThread { openExternal(url) }
 

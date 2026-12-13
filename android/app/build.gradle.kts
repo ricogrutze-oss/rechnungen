@@ -49,3 +49,10 @@ android {
         checkReleaseBuilds = false
     }
 }
+
+dependencies {
+    // Google-Dokumentenscanner (Kantenerkennung, Zuschnitt, Entzerrung – wie in Google Drive)
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
+    // FileProvider für die Update-Installation
+    implementation("androidx.core:core:1.13.1")
+}

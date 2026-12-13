@@ -132,6 +132,15 @@ table.j tfoot td{font-weight:700;border-bottom:0}
 .tile2 .em{font-size:26px}.tile2 b{font-size:15px}.tile2 small{color:var(--tb-dim);font-size:12.5px;line-height:1.3}
 .ans{background:var(--tb-acc-bg);border-radius:14px;padding:12px 14px;margin:12px 0;font-size:15px;line-height:1.5;white-space:pre-wrap}
 .spark{vertical-align:middle}
+.cropOv{position:fixed;inset:0;z-index:2600;background:#000;display:none;flex-direction:column;color:#fff;touch-action:none}
+.cropOv.open{display:flex}
+.cropTop{padding:calc(14px + env(safe-area-inset-top)) 16px 8px;text-align:center;font-size:14px;opacity:.8}
+.cropWrap{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#cropBox{position:relative}#cropCv{display:block}#cropSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#cropBox .hd{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid #8cc63f;background:rgba(140,198,63,.25);touch-action:none;cursor:grab}
+.cropBtns{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px calc(14px + env(safe-area-inset-bottom));justify-content:center}
+.cropBtns button{flex:1 1 30%;min-height:42px;border-radius:10px;border:0;background:#222;color:#fff;font-weight:600;font-size:14px}
+.cropBtns .ok{background:#8cc63f;color:#000}
 .storyOv{position:fixed;inset:0;z-index:2500;background:linear-gradient(160deg,#0f3d27,#000 60%);color:#fff;display:none;flex-direction:column;user-select:none}
 .storyOv.open{display:flex}
 .storyOv .bars{display:flex;gap:4px;padding:calc(12px + env(safe-area-inset-top)) 12px 8px}
@@ -449,14 +458,22 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
     <p class="igMut dropHint" style="margin-top:10px">Am PC: Dateien einfach ins Fenster ziehen (PDF oder Fotos).</p>
   </div>
   <div id="scanPages" hidden>
-    <div class="igMut">Seiten werden zu einem PDF zusammengefasst.</div>
+    <div class="igMut">Seiten werden zu einem PDF zusammengefasst. Tippe auf eine Seite, um den Zuschnitt zu korrigieren.</div>
     <div class="strip" id="strip"></div>
+    <label class="chk"><input type="checkbox" id="lookChk" checked> Scan-Look (Kontrast, weißes Papier)</label>
     <div class="btns"><button class="igSecBtn" id="pgCancel">Verwerfen</button><button class="igPri" id="pgUp">Hochladen & erkennen</button></div>
   </div>
   <input type="file" id="fCam" accept="image/*" capture="environment">
   <input type="file" id="fGal" accept="image/*" multiple>
   <input type="file" id="fPdf" accept="application/pdf,image/*">
 </div></div>
+
+<!-- Zuschnitt -->
+<div class="cropOv" id="cropOv">
+  <div class="cropTop">Ecken auf die Blattkanten ziehen</div>
+  <div class="cropWrap"><div id="cropBox"><canvas id="cropCv"></canvas><svg id="cropSvg"></svg><i class="hd" data-k="0"></i><i class="hd" data-k="1"></i><i class="hd" data-k="2"></i><i class="hd" data-k="3"></i></div></div>
+  <div class="cropBtns"><button data-ca="auto">Automatisch</button><button data-ca="ganz">Ganzes Bild</button><button data-ca="drehen">↻ Drehen</button><button data-ca="abbr">Abbrechen</button><button data-ca="ok" class="ok">Übernehmen</button></div>
+</div>
 
 <!-- Jahresrückblick -->
 <div class="storyOv" id="storyOv"><div class="bars" id="stBars"></div><button class="sx" id="stX">×</button><div class="sc" id="stSc"></div></div>
@@ -480,6 +497,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   <section class="igSec" style="margin-top:14px"><h2>Gelernte Zuordnungen</h2>
     <div class="igMut" style="margin-bottom:6px">Wenn du beim Bearbeiten „Kategorie für diesen Händler merken“ anhakst, landen künftige Belege dieses Händlers automatisch dort.</div>
     <div id="sRules"></div></section>
+  <section class="igSec"><h2>App-Update</h2><div id="sUpd"></div></section>
   <section class="igSec"><h2>E-Mail-Import</h2><div id="sMail"></div></section>
   <section class="igSec"><h2>Daten</h2>
     <div class="btns"><button class="igSecBtn" id="sReload">Alles neu laden</button><button class="igSecBtn" id="sDup">Duplikate entfernen</button><button class="igSecBtn" id="sClear">Zwischenspeicher leeren</button></div>
@@ -490,7 +508,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v1.9';
+const APP_VER = 'v2.0';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -589,6 +607,60 @@ async function sync(silent) {
   } finally {
     S.syncing = false; $('#btnSync').style.animation = '';
   }
+}
+
+/* ---------- App-Update (Android) ---------- */
+const REL_API = 'https://api.github.com/repos/ricogrutze-oss/rechnungen/releases/tags/apk';
+const APK_URL = 'https://github.com/ricogrutze-oss/rechnungen/releases/download/apk/Belege.apk';
+function installierteVersion() {
+  if (!(BRIDGE && BRIDGE.getVersion)) return null;
+  const [name, code] = String(BRIDGE.getVersion()).split('|'); return { name, code: +code || 0 };
+}
+async function updatePruefen() {
+  const ist = installierteVersion(); if (!ist) return null;
+  const r = await fetch(REL_API, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } });
+  if (!r.ok) throw new Error('GitHub nicht erreichbar (' + r.status + ')');
+  const j = await r.json();
+  const m = String(j.name || '').match(/(\d+)\.(\d+)\.(\d+)/);
+  const asset = (j.assets || []).find(a => /\.apk$/i.test(a.name));
+  const neuCode = m ? +m[3] : 0;
+  try { localStorage.setItem('belege-updcheck', String(Date.now())); } catch (e) { }
+  return { ist, neu: m ? m[0] : '?', neuCode, url: asset ? asset.browser_download_url : APK_URL, verfuegbar: neuCode > ist.code, info: String(j.body || '') };
+}
+function updateInstallieren(u) {
+  if (!(BRIDGE && BRIDGE.installUpdate)) { openUrl(APK_URL); return; }
+  msg('update', '<span class="spin"></span><span id="updTxt">Update wird geladen …</span>');
+  BRIDGE.installUpdate(u.url || APK_URL);
+}
+window.onUpdateFortschritt = pct => {
+  if (pct === -2) { msg('update', 'Update-Download fehlgeschlagen. <button class="igSecBtn" onclick="openUrl(APK_URL)">Im Browser laden</button>', 'err'); return; }
+  const el = $('#updTxt'); if (el) el.textContent = pct >= 0 ? 'Update wird geladen … ' + pct + ' %' : 'Update wird geladen …';
+  if (pct >= 100) setTimeout(() => msg('update', ''), 4000);
+};
+async function updateBereich(manuell) {
+  const box = $('#sUpd'); if (!box) return;
+  const ist = installierteVersion();
+  if (!ist) { box.innerHTML = '<div class="igMut">Die Web-App aktualisiert sich automatisch beim Neuladen. Die Android-App bekommst du hier: <a href="#" data-url="' + APK_URL + '" style="color:var(--tb-blue)">Belege.apk</a></div>'; return; }
+  box.innerHTML = '<div class="igRow"><span>Installiert</span><b>' + esc(ist.name) + '</b></div><div class="btns"><button class="igSecBtn" id="updChk">Nach Updates suchen</button></div><div id="updRes"></div>';
+  $('#updChk').onclick = () => updateBereich(true);
+  if (!manuell) return;
+  $('#updRes').innerHTML = '<div class="igMut">Prüfe …</div>';
+  try {
+    const u = await updatePruefen();
+    $('#updRes').innerHTML = u.verfuegbar
+      ? '<div class="ans">🆕 Version ' + esc(u.neu) + ' ist verfügbar.</div><div class="btns"><button class="igPri" id="updGo">Jetzt installieren</button></div>'
+      : '<div class="igMut">✅ Du hast die neueste Version (' + esc(u.neu) + ').</div>';
+    const g = $('#updGo'); if (g) g.onclick = () => { closeSheets(); updateInstallieren(u); };
+  } catch (e) { $('#updRes').innerHTML = '<div class="igMut">' + esc(e.message) + '</div>'; }
+}
+async function updateAutoCheck() {
+  if (!installierteVersion()) return;
+  let last = 0; try { last = +localStorage.getItem('belege-updcheck') || 0; } catch (e) { }
+  if (Date.now() - last < 6 * 3600e3) return;
+  try {
+    const u = await updatePruefen();
+    if (u && u.verfuegbar) { msg('update', '🆕 Neue App-Version ' + esc(u.neu) + ' verfügbar <button class="igSecBtn" id="updBan">Installieren</button>'); $('#updBan').onclick = () => updateInstallieren(u); }
+  } catch (e) { }
 }
 
 async function mailJetzt() {
@@ -1874,19 +1946,168 @@ function scaled(img, maxSide, q) {
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
   return { url: c.toDataURL('image/jpeg', q), w: c.width, h: c.height };
 }
-async function addPages(files) {
+/* ---------- Blatterkennung, Entzerrung, Scan-Look ---------- */
+function bildZuCanvas(img, maxSide) {
+  const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+  const f = Math.min(1, maxSide / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * f); c.height = Math.round(h0 * f);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+function canvasJpeg(cnv, maxSide, q) {
+  const f = Math.min(1, maxSide / Math.max(cnv.width, cnv.height));
+  let c = cnv;
+  if (f < 1) { c = document.createElement('canvas'); c.width = Math.round(cnv.width * f); c.height = Math.round(cnv.height * f); c.getContext('2d').drawImage(cnv, 0, 0, c.width, c.height); }
+  return { url: c.toDataURL('image/jpeg', q), w: c.width, h: c.height };
+}
+const ganzesBild = c => [[0, 0], [c.width, 0], [c.width, c.height], [0, c.height]];
+/** Sucht das Blatt: hellste große Fläche (Otsu-Schwelle, größte zusammenhängende Fläche), Ecken über Extrempunkte. */
+function erkenneBlatt(src) {
+  const S = 360, f = Math.min(1, S / Math.max(src.width, src.height));
+  const W = Math.max(8, Math.round(src.width * f)), H = Math.max(8, Math.round(src.height * f));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.filter = 'blur(2px)'; x.drawImage(src, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H).data, N = W * H, g = new Uint8Array(N), hist = new Array(256).fill(0);
+  for (let i = 0; i < N; i++) { const v = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000 | 0; g[i] = v; hist[v]++; }
+  let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sumB = 0, wB = 0, best = 0, thr = 128;
+  for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = N - wB; if (!wF) break; sumB += t * hist[t];
+    const mB = sumB / wB, mF = (sum - sumB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; thr = t; } }
+  const lab = new Int32Array(N).fill(-1), stack = new Int32Array(N);
+  let bestId = -1, bestSize = 0, id = 0;
+  for (let i = 0; i < N; i++) {
+    if (g[i] <= thr || lab[i] >= 0) continue;
+    let sp = 0, size = 0; stack[sp++] = i; lab[i] = id;
+    while (sp) { const k = stack[--sp]; size++; const kx = k % W, ky = (k / W) | 0;
+      if (kx > 0 && g[k - 1] > thr && lab[k - 1] < 0) { lab[k - 1] = id; stack[sp++] = k - 1; }
+      if (kx < W - 1 && g[k + 1] > thr && lab[k + 1] < 0) { lab[k + 1] = id; stack[sp++] = k + 1; }
+      if (ky > 0 && g[k - W] > thr && lab[k - W] < 0) { lab[k - W] = id; stack[sp++] = k - W; }
+      if (ky < H - 1 && g[k + W] > thr && lab[k + W] < 0) { lab[k + W] = id; stack[sp++] = k + W; } }
+    if (size > bestSize) { bestSize = size; bestId = id; }
+    id++;
+  }
+  if (bestId < 0 || bestSize < N * 0.12 || bestSize > N * 0.97) return null;
+  let rand = 0;
+  for (let xx = 0; xx < W; xx++) { if (lab[xx] === bestId) rand++; if (lab[(H - 1) * W + xx] === bestId) rand++; }
+  for (let yy = 0; yy < H; yy++) { if (lab[yy * W] === bestId) rand++; if (lab[yy * W + W - 1] === bestId) rand++; }
+  if (rand > (W + H) * 2 * 0.6) return null;            // Fläche füllt fast das ganze Bild → nichts zuschneiden
+  let tl = [0, 0, 1e9], tr = [0, 0, -1e9], br = [0, 0, -1e9], bl = [0, 0, 1e9];
+  for (let i = 0; i < N; i++) { if (lab[i] !== bestId) continue; const px = i % W, py = (i / W) | 0;
+    if (px + py < tl[2]) tl = [px, py, px + py]; if (px + py > br[2]) br = [px, py, px + py];
+    if (px - py > tr[2]) tr = [px, py, px - py]; if (px - py < bl[2]) bl = [px, py, px - py]; }
+  const q = [tl, tr, br, bl].map(p => [Math.min(src.width, Math.max(0, (p[0] + 0.5) / f)), Math.min(src.height, Math.max(0, (p[1] + 0.5) / f))]);
+  const flaeche = Math.abs(q.reduce((a, p, i) => { const n = q[(i + 1) % 4]; return a + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
+  if (flaeche < src.width * src.height * 0.1) return null;
+  return q;
+}
+function homographie(von, nach) {   // bildet Punkte "von" (Ziel-Rechteck) auf "nach" (Quelle) ab
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) { const [u, v] = von[i], [x, y] = nach[i];
+    A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]); b.push(x); A.push([0, 0, 0, u, v, 1, -u * y, -v * y]); b.push(y); }
+  for (let c = 0; c < 8; c++) {
+    let m = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[m][c])) m = r;
+    [A[c], A[m]] = [A[m], A[c]]; [b[c], b[m]] = [b[m], b[c]];
+    for (let r = 0; r < 8; r++) { if (r === c) continue; const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+  }
+  return b.map((v, i) => v / A[i][i]);
+}
+function entzerren(src, q, maxSide) {
+  const dist = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1]);
+  let W = Math.max(dist(q[0], q[1]), dist(q[3], q[2])), H = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+  const f = Math.min(1, maxSide / Math.max(W, H)); W = Math.max(8, Math.round(W * f)); H = Math.max(8, Math.round(H * f));
+  const h = homographie([[0, 0], [W, 0], [W, H], [0, H]], q);
+  const sd = src.getContext('2d').getImageData(0, 0, src.width, src.height).data, SW = src.width, SH = src.height;
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const ox = out.getContext('2d'), od = ox.createImageData(W, H), o = od.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dn = h[6] * x + h[7] * y + 1, sx = (h[0] * x + h[1] * y + h[2]) / dn, sy = (h[3] * x + h[4] * y + h[5]) / dn;
+    const x0 = Math.max(0, Math.min(SW - 2, sx | 0)), y0 = Math.max(0, Math.min(SH - 2, sy | 0)), fx = Math.min(1, Math.max(0, sx - x0)), fy = Math.min(1, Math.max(0, sy - y0));
+    const i00 = (y0 * SW + x0) * 4, i10 = i00 + 4, i01 = i00 + SW * 4, i11 = i01 + 4, j = (y * W + x) * 4;
+    for (let k = 0; k < 3; k++) o[j + k] = (sd[i00 + k] * (1 - fx) + sd[i10 + k] * fx) * (1 - fy) + (sd[i01 + k] * (1 - fx) + sd[i11 + k] * fx) * fy;
+    o[j + 3] = 255;
+  }
+  ox.putImageData(od, 0, 0);
+  return out;
+}
+/** Scan-Look: Kontrast strecken, Papier weiß machen. */
+function scanLook(c) {
+  const x = c.getContext('2d'), im = x.getImageData(0, 0, c.width, c.height), d = im.data, hist = new Array(256).fill(0);
+  for (let i = 0; i < d.length; i += 16) hist[(d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0]++;
+  const n = hist.reduce((a, b) => a + b, 0); let acc = 0, lo = 0, hi = 255;
+  for (let t = 0; t < 256; t++) { acc += hist[t]; if (acc < n * 0.01) lo = t; if (acc < n * 0.90) hi = t; }
+  hi = Math.max(hi, lo + 40);
+  const k = 255 / (hi - lo);
+  for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) { const v = (d[i + j] - lo) * k; d[i + j] = v < 0 ? 0 : v > 255 ? 255 : v; }
+  x.putImageData(im, 0, 0); return c;
+}
+function seiteBauen(p) {
+  const c = entzerren(p.src, p.quad, 2200);
+  if (p.look) scanLook(c);
+  p.full = canvasJpeg(c, 2200, .82); p.thumb = canvasJpeg(c, 420, .62).url; p.prev = canvasJpeg(c, 1100, .72).url;
+  return p;
+}
+async function addPages(files, opts) {
+  opts = opts || {};
   for (const f of files) {
     try {
-      const img = await loadImg(f);
-      PAGES.push({ full: scaled(img, 2200, .82), thumb: scaled(img, 420, .62).url, prev: scaled(img, 1100, .72).url });
+      const img = f instanceof HTMLImageElement ? f : await loadImg(f);
+      const src = bildZuCanvas(img, 2600);
+      const quad = opts.fertig ? null : erkenneBlatt(src);
+      PAGES.push(seiteBauen({ src, quad: quad || ganzesBild(src), auto: !!quad, look: opts.fertig ? false : S.scanLook !== false, fertig: !!opts.fertig }));
     } catch (e) { toast(e.message); }
   }
   renderPages();
+  const auto = PAGES.filter(p => p.auto).length;
+  if (auto && !opts.fertig) toast('Blatt erkannt und zugeschnitten – zum Korrigieren auf die Seite tippen', 3500);
 }
 function renderPages() {
   $('#scanPick').hidden = PAGES.length > 0; $('#scanPages').hidden = !PAGES.length;
-  $('#strip').innerHTML = PAGES.map((p, i) => '<div class="pg"><img src="' + p.thumb + '"><button data-rm="' + i + '">×</button><i>' + (i + 1) + '</i></div>').join('') +
+  $('#strip').innerHTML = PAGES.map((p, i) => '<div class="pg" data-crop="' + i + '"><img src="' + p.thumb + '"><button data-rm="' + i + '">×</button><i>' + (i + 1) + (p.auto ? ' ✂' : '') + '</i></div>').join('') +
     '<button class="add" id="pgAdd" title="Weitere Seite">+</button>';
+  $('#lookChk').checked = S.scanLook !== false;
+}
+/* ---------- Ecken-Editor ---------- */
+let CROP = null;
+function cropOeffnen(i) {
+  const p = PAGES[i]; if (!p) return;
+  CROP = { i, q: p.quad.map(x => x.slice()) };
+  const ov = $('#cropOv'), cv = $('#cropCv');
+  ov.classList.add('open');
+  const maxW = innerWidth - 32, maxH = innerHeight - 170, f = Math.min(maxW / p.src.width, maxH / p.src.height, 1);
+  cv.width = Math.round(p.src.width * f); cv.height = Math.round(p.src.height * f); CROP.f = f;
+  cv.getContext('2d').drawImage(p.src, 0, 0, cv.width, cv.height);
+  $('#cropBox').style.width = cv.width + 'px'; $('#cropBox').style.height = cv.height + 'px';
+  cropZeichnen();
+}
+function cropZeichnen() {
+  const f = CROP.f, pts = CROP.q.map(p => [p[0] * f, p[1] * f]);
+  $('#cropSvg').setAttribute('viewBox', '0 0 ' + $('#cropCv').width + ' ' + $('#cropCv').height);
+  $('#cropSvg').innerHTML = '<path d="M0 0H9999V9999H0Z M' + pts.map(p => p.join(' ')).join(' L') + ' Z" fill="rgba(0,0,0,.55)" fill-rule="evenodd"/><polygon points="' + pts.map(p => p.join(',')).join(' ') + '" fill="none" stroke="#8cc63f" stroke-width="2.5"/>';
+  $$('#cropBox .hd').forEach((h, k) => { h.style.left = pts[k][0] + 'px'; h.style.top = pts[k][1] + 'px'; });
+}
+(() => {
+  let drag = -1;
+  document.addEventListener('pointerdown', e => { const h = e.target.closest('#cropBox .hd'); if (!h) return; drag = +h.dataset.k; h.setPointerCapture(e.pointerId); e.preventDefault(); });
+  document.addEventListener('pointermove', e => {
+    if (drag < 0 || !CROP) return;
+    const r = $('#cropCv').getBoundingClientRect(), p = PAGES[CROP.i];
+    CROP.q[drag] = [Math.max(0, Math.min(p.src.width, (e.clientX - r.left) / CROP.f)), Math.max(0, Math.min(p.src.height, (e.clientY - r.top) / CROP.f))];
+    cropZeichnen();
+  });
+  document.addEventListener('pointerup', () => { drag = -1; });
+})();
+function cropAktion(a) {
+  if (!CROP) return;
+  const p = PAGES[CROP.i];
+  if (a === 'ganz') { CROP.q = ganzesBild(p.src); cropZeichnen(); return; }
+  if (a === 'auto') { const q = erkenneBlatt(p.src); if (q) { CROP.q = q; cropZeichnen(); } else toast('Kein Blatt erkannt – Ecken bitte selbst ziehen'); return; }
+  if (a === 'drehen') {
+    const c = document.createElement('canvas'); c.width = p.src.height; c.height = p.src.width;
+    const x = c.getContext('2d'); x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(p.src, 0, 0);
+    p.src = c; p.quad = ganzesBild(c); const q = erkenneBlatt(c); if (q) p.quad = q; seiteBauen(p); renderPages(); cropOeffnen(CROP.i); return;
+  }
+  if (a === 'ok') { p.quad = CROP.q; p.auto = true; seiteBauen(p); renderPages(); }
+  $('#cropOv').classList.remove('open'); CROP = null;
 }
 const b64bytes = u => { const s = atob(u.split(',')[1]); const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 /** Minimaler PDF-Schreiber: jede Seite ein JPEG, Seitenbreite A4 */
@@ -1975,6 +2196,7 @@ function renderSettings() {
     '<div class="btns"><button class="igSecBtn" id="sMailNow">Postfach jetzt prüfen</button></div>'
     : '<div class="igMut">Noch nicht eingerichtet. Im Apps-Script oben bei <b>MAIL_ADRESSE</b> deine Web.de-Adresse eintragen, speichern, <b>einrichten</b> ausführen und eine neue Version bereitstellen. Dann in Web.de eine Weiterleitung an deine Gmail-Adresse anlegen.</div>';
   const mb = $('#sMailNow'); if (mb) mb.onclick = mailJetzt;
+  updateBereich();
   $('#sVer').textContent = 'App ' + APP_VER + (BRIDGE ? ' · Android' : '');
 }
 
@@ -2003,7 +2225,7 @@ window.openSheet = openSheet;
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-vact],[data-vg],[data-goto],[data-open],[data-fav],[data-orig],[data-close],[data-act],[data-f],[data-cat],[data-q],[data-rm],[data-rule],[data-url],#pgAdd,.tabbar button,.igSheet');
+  const t = e.target.closest('[data-crop],[data-vact],[data-vg],[data-goto],[data-open],[data-fav],[data-orig],[data-close],[data-act],[data-f],[data-cat],[data-q],[data-rm],[data-rule],[data-url],#pgAdd,.tabbar button,.igSheet');
   if (!t) return;
   if (t.classList.contains('igSheet')) { if (e.target === t) closeSheets(); return; }
   if (t.dataset.close !== undefined) { closeSheets(); return; }
@@ -2017,7 +2239,8 @@ document.addEventListener('click', e => {
   if (t.dataset.rm) { PAGES.splice(+t.dataset.rm, 1); renderPages(); return; }
   if (t.dataset.url) { e.preventDefault(); openUrl(t.dataset.url); return; }
   if (t.dataset.rule) { const r = Object.assign({}, DATA.config.regeln); delete r[t.dataset.rule]; api('rules', { rules: r }).then(j => setData(j)).then(renderSettings).catch(er => toast(er.message)); return; }
-  if (t.id === 'pgAdd') { $('#fCam').click(); return; }
+  if (t.id === 'pgAdd') { kameraStarten(); return; }
+  if (t.dataset.crop !== undefined && !e.target.closest('[data-rm]')) { cropOeffnen(+t.dataset.crop); return; }
   if (t.id === 'tabScan') { PAGES = []; renderPages(); const c = DATA.config || {}; $('#opDriveSub').textContent = c.eingangOffen ? c.eingangOffen + ' Datei(en) warten im Ordner „00_Eingang“' : 'Scans aus der Drive-App im Ordner „00_Eingang“ (prüft auch automatisch alle 15 Min.)'; $('#opMail').hidden = !c.mailAdresse; openSheet('scanSheet'); return; }
   if (t.dataset.goto) { show('journal'); showJ(t.dataset.goto); return; }
   if (t.dataset.vact) { vgAktion(t.dataset.vact); return; }
@@ -2027,7 +2250,22 @@ document.addEventListener('click', e => {
 $('#btnView').onclick = () => { S.grid = !S.grid; renderFeed(); };
 $('#btnSync').onclick = () => sync();
 $('#btnSet').onclick = () => openSheet('setSheet');
-$('#opCam').onclick = () => $('#fCam').click();
+function kameraStarten() {
+  if (BRIDGE && BRIDGE.scanDocument) { try { if (BRIDGE.scanDocument()) return; } catch (e) { } }
+  $('#fCam').click();
+}
+$('#opCam').onclick = kameraStarten;
+$$('[data-ca]').forEach(b => b.onclick = () => cropAktion(b.dataset.ca));
+$('#lookChk').onchange = e => { S.scanLook = e.target.checked; try { localStorage.setItem('belege-look', S.scanLook ? '1' : '0'); } catch (er) { }
+  PAGES.forEach(p => { if (!p.fertig) { p.look = S.scanLook; seiteBauen(p); } }); renderPages(); };
+try { S.scanLook = localStorage.getItem('belege-look') !== '0'; } catch (e) { }
+// Android: Seiten aus dem Google-Dokumentenscanner (bereits zugeschnitten)
+window.onScanPage = (dataUrl, nr, gesamt) => {
+  const img = new Image();
+  img.onload = () => { addPages([img], { fertig: true }).then(() => { if (nr === gesamt && !$('#scanSheet').classList.contains('open')) openSheet('scanSheet'); }); };
+  img.src = dataUrl;
+};
+window.onScanFehler = msg => { toast('Scanner nicht verfügbar – normale Kamera wird genutzt'); $('#fCam').click(); };
 $('#opGal').onclick = () => $('#fGal').click();
 $('#opPdf').onclick = () => $('#fPdf').click();
 $('#opDrive').onclick = () => { closeSheets(); driveCheck(0); };
@@ -2120,6 +2358,7 @@ window.onSharedFile = (name, mime, dataUrl) => {
   sync();
   const q = (await idb.get('queue')) || [];
   if (q.length) msg('queue', q.length + ' Beleg(e) warten auf Verbindung.');
+  setTimeout(updateAutoCheck, 3000);
   if ('serviceWorker' in navigator && !BRIDGE && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
