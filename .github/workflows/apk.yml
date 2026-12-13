@@ -39,7 +39,12 @@ jobs:
         working-directory: android
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          # Maven Central drosselt gelegentlich (HTTP 429) – dann bis zu 3x mit Pause neu versuchen
+          for v in 1 2 3; do
+            if gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log; then exit 0; fi
+            if grep -q "429\|Too Many Requests\|Could not GET" build.log; then echo "Netzwerk-Drosselung, neuer Versuch in $((v*60)) s"; sleep $((v*60)); else exit 1; fi
+          done
+          exit 1
 
       - name: Fehler anzeigen
         if: failure()
