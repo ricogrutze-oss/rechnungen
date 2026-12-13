@@ -105,6 +105,10 @@ Einfach wie eine Rechnung scannen – die KI erkennt die Belegart selbst:
 
 Briefe (Hausverwaltung, Behörden, Versicherung, Bank, Mahnungen, eigene Widersprüche) einfach genauso hochladen. Die KI erkennt „Schreiben“, liest Absender, Betreff, Kurzfassung, Aktenzeichen, Frist und Betrag und ordnet das Dokument einem **Vorgang** zu (z. B. „Nebenkostenabrechnung 2025 – Wohnungsgenossenschaft“: Abrechnung → Widerspruch → Antwort). Ablage unter `Schriftverkehr/<Absender>/`, Nummer `SV-JJJJ-00001`. **Ablage → Vorgänge** zeigt jeden Vorgang als Zeitstrahl; Fristen kommen 7 Tage und 1 Tag vorher per Mail. Gleiche Rechnung doppelt (Mail + Foto) wird als „doppelt?“ markiert.
 
+### Dokumente
+
+Ausweis, Reisepass, Führerschein, Fahrzeugpapiere/HU-Bericht, Urkunden, Zeugnisse, Lohnabrechnungen, Renten- und Bankunterlagen … werden als **Dokument** erkannt (Nummer `DK-JJJJ-00001`, Ablage `Dokumente/<Art>/`). Titel, Inhaber, Aussteller, Nummer und Gültigkeit werden ausgelesen. **Ablage → Dokumente** zeigt alles nach Art sortiert; bei Ablaufdatum kommt eine Mail **90 und 30 Tage** vorher. Passwörter, PINs oder TAN-Listen gehören nicht in die Ablage.
+
 ### Garantiescheine
 
 Garantiekarten und Herstellergarantien ohne Betrag werden als **Garantieschein** erkannt (Nummer `GS-JJJJ-00001`, Ablage `Garantien/<Hersteller>/`). Produkt, Modell, Seriennummer und Garantieende werden ausgelesen und der Schein automatisch der passenden Kaufrechnung zugeordnet – deren Garantieende wird dann verlängert. Kommt die Rechnung erst später, wird nachträglich verknüpft. Zuordnung jederzeit im Schein unter „Bearbeiten → Kaufrechnung“ änderbar.
