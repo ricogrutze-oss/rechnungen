@@ -490,7 +490,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v1.8';
+const APP_VER = 'v1.9';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -771,7 +771,7 @@ function renderStories() {
 function feedListe() {
   const f = S.filter;
   return sortiert().filter(b => {
-    if (istGarantie(b) && b.rechnungId && f !== '!garantie' && !f.startsWith('#')) return false;   // steckt in der Rechnung
+    if (istGarantie(b) && b.rechnungId && f !== '!garantie' && f !== '!pruefen' && f !== '!fav' && !f.startsWith('#')) return false;   // steckt in der Rechnung
     if (!f) return true;
     if (f === '!pruefen') return b.status !== 'ok';
     if (f === '!fav') return b.favorit;
