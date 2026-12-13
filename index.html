@@ -477,7 +477,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
     <div id="sRules"></div></section>
   <section class="igSec"><h2>E-Mail-Import</h2><div id="sMail"></div></section>
   <section class="igSec"><h2>Daten</h2>
-    <div class="btns"><button class="igSecBtn" id="sReload">Alles neu laden</button><button class="igSecBtn" id="sClear">Zwischenspeicher leeren</button></div>
+    <div class="btns"><button class="igSecBtn" id="sReload">Alles neu laden</button><button class="igSecBtn" id="sDup">Duplikate entfernen</button><button class="igSecBtn" id="sClear">Zwischenspeicher leeren</button></div>
     <p class="igMut">Belege, Journal und Bilder liegen in deinem Google Drive. Auf dem Gerät wird nur ein Zwischenspeicher für schnelle Anzeige und Offline-Nutzung gehalten. <span style="opacity:.6" id="sVer"></span></p></section>
 </div></div>
 
@@ -485,7 +485,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v1.6';
+const APP_VER = 'v1.7';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -1860,8 +1860,10 @@ async function doUpload(job, fromQueue) {
     if (job.thumb) { THUMBS[j.beleg.id] = job.thumb; idb.set('th:' + j.beleg.id, job.thumb); }
     if (job.preview) idb.set('pv:' + j.beleg.id, job.preview);
     S.pending = S.pending.filter(p => p !== job);
+    const dup = !!j.beleg._duplikat; delete j.beleg._duplikat;
     lokalUpdate(j.beleg);
     if (fromQueue) await queueRemove(job);
+    if (dup) { toast('Schon vorhanden (' + j.beleg.haendler + ', ' + eur(j.beleg.summe) + ') – Duplikat verworfen', 5000); return; }
     toast((KAT[j.beleg.kategorie] || '') + ' ' + j.beleg.haendler + ' · ' + eur(j.beleg.summe) + ' erkannt');
     if (j.beleg.status !== 'ok') openDetail(j.beleg.id);
   } catch (e) {
@@ -1973,7 +1975,7 @@ $('#vFilt').onchange = renderVertraege;
 $('#vgFilt').onchange = renderVorgaenge;
 $('#btnMehr').onclick = () => show('mehr');
 $('#mehrBack').onclick = renderMehrStart;
-$$('[data-m]').forEach(x => x.onclick = () => mehr(x.dataset.m));
+$$('.tile2[data-m]').forEach(x => x.onclick = () => mehr(x.dataset.m));
 $('#dStPaket').onclick = () => steuerpaket(String(S.dDate.getFullYear()));
 $('#stX').onclick = e => { e.stopPropagation(); stZu(); };
 $('#storyOv').onclick = e => { if (e.target.id === 'stX') return; ST.i += e.clientX < innerWidth / 3 ? -1 : 1; stZeig(); };
@@ -1999,6 +2001,12 @@ $('#sSave').onclick = async () => {
   catch (e) { inf.textContent = '❌ ' + e.message; }
 };
 $('#sReload').onclick = () => { closeSheets(); sync(); };
+$('#sDup').onclick = async () => {
+  if (!confirm('Exakt gleiche Rechnungen (gleiches Datum, Betrag, Händler und gleiche Positionen bzw. Rechnungsnummer) entfernen? Behalten wird jeweils der zuerst erfasste Beleg, die doppelte Datei kommt in den Drive-Papierkorb.')) return;
+  closeSheets(); msg('dup', '<span class="spin"></span>Suche Duplikate …');
+  try { const j = await api('duplikate'); await setData(j); msg('dup', ''); toast(j.entfernt ? j.entfernt + ' Duplikat(e) entfernt' : 'Keine Duplikate gefunden'); }
+  catch (e) { msg('dup', esc(e.message), 'err'); }
+};
 $('#sClear').onclick = async () => { if (!confirm('Zwischenspeicher (Bilder, Offline-Daten) auf diesem Gerät leeren? In Drive bleibt alles erhalten.')) return; const q = await idb.get('queue'); await idb.clear(); if (q) await idb.set('queue', q); Object.keys(THUMBS).forEach(k => delete THUMBS[k]); DATA.belege = []; renderAll(); closeSheets(); sync(); };
 window.addEventListener('scroll', () => {
   if (S.view !== 'feed') return;

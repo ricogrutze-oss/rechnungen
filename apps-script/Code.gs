@@ -27,7 +27,7 @@ const MAIL_ADRESSE = '';   // z. B. 'rico.mustermann@web.de' – leer = Mail-Imp
 const MAIL_LOESCHEN = true; // verarbeitete weitergeleitete Mails danach in den Gmail-Papierkorb (Original bleibt bei Web.de)
 // ==========================
 
-const VERSION = '1.5';
+const VERSION = '1.6';
 const KATEGORIEN = [
   'Lebensmittel', 'Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Auto', 'Kinder',
   'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Telefon/Internet',
@@ -160,6 +160,7 @@ function handle_(req) {
       case 'steuerpaket': return json_(steuerpaket_(String(req.jahr || new Date().getFullYear())));
       case 'vertragNeu': { const v = vertragNeu_(req.daten || {}); return json_({ ok: true, beleg: ohneThumb_(v), belege: alle_().map(ohneThumb_) }); }
       case 'anleitung': return json_({ ok: true, beleg: ohneThumb_(anleitungSuchen_(req.id)) });
+      case 'duplikate': { const n = duplikateBereinigen_(); return json_({ ok: true, entfernt: n, belege: alle_().map(ohneThumb_) }); }
       case 'budgets': P.setProperty('BUDGETS', JSON.stringify(req.budgets || {})); return json_({ ok: true, config: config_() });
       case 'vorgang': return json_({ ok: true, vorgang: vorgangSpeichern_(req.vorgang || {}), vorgaenge: vorgaenge_() });
       case 'vorgangDelete': vorgangLoeschen_(req.id); return json_({ ok: true, belege: alle_().map(ohneThumb_), vorgaenge: vorgaenge_() });
@@ -422,6 +423,12 @@ function verarbeiteDatei_(file, extra) {
   b.quelle = mail ? 'mail' : (extra.quelle || 'drive');
   if (mail) b.mail = mail;
 
+  const exakt = b.typ === 'rechnung' ? alle_().filter(x => exaktDoppelt_(x, b))[0] : null;
+  if (exakt) {                                   // gleiche Rechnung schon vorhanden → neue Datei verwerfen
+    file.setTrashed(true);
+    const kopie = JSON.parse(JSON.stringify(exakt)); kopie._duplikat = true;
+    return kopie;
+  }
   duplikatPruefen_(b);
   ablegen_(file, b);
   if (b.typ === 'rechnung' && (ki.belegtyp === 'vertragsrechnung' || ki.belegtyp === 'abrechnung')) vertragVerknuepfen_(b, ki);
@@ -751,6 +758,50 @@ function garantieAnRechnung_(gs, r) {
 }
 
 /** Gleicher Händler, gleiches Datum, gleicher Betrag → vermutlich doppelt (z. B. per Mail und als Foto). */
+/** Exakt gleicher Beleg: gleiches Datum, gleicher Betrag, gleicher Händler und gleiche Rechnungsnr. bzw. gleiche Positionen. */
+function exaktDoppelt_(a, b) {
+  const art = x => x.typ || 'rechnung';
+  if (art(a) !== 'rechnung' || art(b) !== 'rechnung' || a.status === 'fehler' || b.status === 'fehler') return false;
+  if (a.datum !== b.datum || Math.abs((Number(a.summe) || 0) - (Number(b.summe) || 0)) >= 0.01) return false;
+  if (haendlerKey_(a.haendler) !== haendlerKey_(b.haendler)) return false;
+  if (a.rechnungsnr && b.rechnungsnr) return a.rechnungsnr.replace(/\s/g, '') === b.rechnungsnr.replace(/\s/g, '');
+  const sig = x => (x.positionen || []).map(p => String(p.text).toLowerCase().replace(/\s+/g, '') + ':' + (Number(p.betrag) || 0).toFixed(2)).sort().join('|');
+  return sig(a) === sig(b);
+}
+
+/** Entfernt einen doppelten Beleg und übernimmt nützliche Angaben in den behaltenen. */
+function doppeltEntfernen_(weg, bleibt) {
+  ['vorgangId', 'vertragId', 'garantieScheinId', 'notiz', 'steuer', 'anleitung'].forEach(f => { if (weg[f] && !bleibt[f]) bleibt[f] = weg[f]; });
+  if (weg.favorit) bleibt.favorit = true;
+  if (weg.arbeitskosten && !bleibt.arbeitskosten) bleibt.arbeitskosten = weg.arbeitskosten;
+  if (weg.garantieBis && (!bleibt.garantieBis || weg.garantieBis > bleibt.garantieBis)) bleibt.garantieBis = weg.garantieBis;
+  if (bleibt.garantieScheinId) { const g = finde_(bleibt.garantieScheinId); if (g && g.rechnungId !== bleibt.id) { g.rechnungId = bleibt.id; speichern_(g); } }
+  if (bleibt.duplikatVon === weg.id) { delete bleibt.duplikatVon; if (bleibt.status === 'pruefen' && /doppelt/i.test(bleibt.hinweis || '')) { bleibt.status = 'ok'; bleibt.hinweis = ''; } }
+  speichern_(bleibt);
+  try { if (weg.fileId && weg.fileId !== bleibt.fileId) DriveApp.getFileById(weg.fileId).setTrashed(true); } catch (e) { }
+  try { if (weg.previewId) DriveApp.getFileById(weg.previewId).setTrashed(true); } catch (e) { }
+  const d = db_();
+  let r = zeile_(d.sh, weg.id); if (r > 0) d.sh.deleteRow(r);
+  r = zeile_(d.th, weg.id); if (r > 0) d.th.deleteRow(r);
+  alle_().filter(x => x.duplikatVon === weg.id).forEach(x => { x.duplikatVon = bleibt.id; speichern_(x); });
+}
+
+/** Sucht im ganzen Journal exakte Duplikate und entfernt sie (Datei → Drive-Papierkorb). */
+function duplikateBereinigen_() {
+  const gruppen = {};
+  alle_().forEach(b => { if ((b.typ || 'rechnung') === 'rechnung') (gruppen[b.datum + '|' + (Number(b.summe) || 0).toFixed(2) + '|' + haendlerKey_(b.haendler)] = gruppen[b.datum + '|' + (Number(b.summe) || 0).toFixed(2) + '|' + haendlerKey_(b.haendler)] || []).push(b); });
+  let n = 0;
+  Object.keys(gruppen).forEach(k => {
+    const l = gruppen[k].sort((a, c) => String(a.erfasst || '').localeCompare(String(c.erfasst || '')));
+    const behalten = [];
+    l.forEach(b => {
+      const orig = behalten.filter(x => exaktDoppelt_(x, b))[0];
+      if (orig) { doppeltEntfernen_(b, finde_(orig.id) || orig); n++; } else behalten.push(b);
+    });
+  });
+  return n;
+}
+
 function duplikatPruefen_(b) {
   if (b.typ !== 'rechnung' || !b.summe) return;
   const key = haendlerKey_(b.haendler);
@@ -886,6 +937,7 @@ function garantieErinnerung() {
   try { vertragsErinnerung_(); } catch (e) { console.error('Vertragserinnerung: ' + e); }
   try { fristErinnerung_(); } catch (e) { console.error('Fristerinnerung: ' + e); }
   try { rueckgabeErinnerung_(); } catch (e) { console.error('Rückgabeerinnerung: ' + e); }
+  try { duplikateBereinigen_(); } catch (e) { console.error('Duplikate: ' + e); }
   const heute = new Date();
   const grenze = new Date(heute.getTime() + 30 * 864e5);
   const fmt = d => Utilities.formatDate(d, 'Europe/Berlin', 'yyyy-MM-dd');
