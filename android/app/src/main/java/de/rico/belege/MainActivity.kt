@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private var cameraUri: Uri? = null
     private var pageReady = false
     private var pendingShare: Intent? = null
+    private var pendingAktion: String? = null
 
     companion object {
         private const val HOST = "appassets.androidplatform.net"
@@ -94,6 +95,8 @@ class MainActivity : Activity() {
                 pageReady = true
                 pendingShare?.let { view.postDelayed({ deliverShare(it) }, 900) }
                 pendingShare = null
+                pendingAktion?.let { a -> view.postDelayed({ widgetAktion(a) }, 700) }
+                pendingAktion = null
             }
         }
 
@@ -120,6 +123,19 @@ class MainActivity : Activity() {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(START)
         handleShare(intent)
+        handleWidget(intent)
+    }
+
+    /** Knöpfe im Widget: Scannen startet direkt den Dokumentenscanner, Suchen öffnet die Suche. */
+    private fun handleWidget(i: Intent?) {
+        val a = i?.action ?: return
+        if (a != BelegeWidget.ACTION_SCAN && a != BelegeWidget.ACTION_SUCHE) return
+        if (pageReady) widgetAktion(a) else pendingAktion = a
+    }
+
+    private fun widgetAktion(a: String) {
+        if (a == BelegeWidget.ACTION_SCAN) startScanner()
+        else web.evaluateJavascript("window.show && show('suche')", null)
     }
 
     private fun startCamera(): Boolean {
@@ -202,7 +218,9 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleShare(intent)
+        handleWidget(intent)
     }
 
     private fun handleShare(i: Intent?) {
@@ -312,6 +330,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun installUpdate(url: String) = updateInstallieren(url)
+
+        @JavascriptInterface
+        fun widgetUpdate(json: String) = BelegeWidget.speichern(this@MainActivity, json)
 
         @JavascriptInterface
         fun openUrl(url: String) = runOnUiThread { openExternal(url) }

@@ -508,7 +508,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v2.1';
+const APP_VER = 'v2.2';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -1775,7 +1775,7 @@ function renderDetail() {
       h += '<div class="btns"><button class="igSecBtn" data-act="re">Neu erkennen</button><button class="igSecBtn danger" data-act="del">Löschen</button></div>';
     }
     if ((b.positionen || []).length) {
-      h += '<section class="igSec" style="margin-top:12px"><h2>Positionen (' + b.positionen.length + ')</h2>' + b.positionen.map(p =>
+      h += '<section class="igSec posSec" style="margin-top:12px"><h2>Positionen (' + b.positionen.length + ')</h2>' + b.positionen.map(p =>
         '<div class="pos"><b>' + esc(p.text) + '</b><span class="a">' + eur(p.betrag) + '</span><small>' + (KAT[p.kategorie] || '') + ' ' + esc(p.klartext || '') + (p.menge > 1 ? ' · ' + p.menge + '×' : '') + (p.garantieMonate ? ' · 🛡 ' + p.garantieMonate + ' Mon.' : '') + '</small></div>').join('') + '</section>';
     }
   } else {
@@ -1840,6 +1840,16 @@ function renderDetail() {
     h += '<div class="btns"><button class="igSecBtn" data-act="cancel">Abbrechen</button><button class="igPri" data-act="save">Speichern</button></div>';
   }
   $('#detBox').innerHTML = h;
+  // Reihenfolge: Angaben → Positionen → Knöpfe → Belegbild ganz unten
+  if (!EDIT) {
+    const box = $('#detBox'), pos = box.querySelector('.posSec'), knopf = box.querySelector(':scope > .btns');
+    if (pos && knopf) box.insertBefore(pos, knopf);
+    const bild = box.querySelector(':scope > .prevWrap, :scope > .prev');
+    if (bild) {
+      const t = document.createElement('div'); t.className = 'igH2'; t.style.margin = '18px 0 6px'; t.textContent = istDokument(b) ? 'Dokument' : 'Beleg';
+      box.appendChild(t); box.appendChild(bild); bild.style.marginBottom = '4px';
+    }
+  }
   const typSel = $('#eTyp');
   if (typSel) typSel.onchange = () => {   // Belegart umschalten → Formular neu aufbauen
     DET = Object.assign({}, DET, { typ: typSel.value });
@@ -2155,7 +2165,8 @@ const blobB64 = blob => new Promise(r => { const fr = new FileReader(); fr.onloa
 function zeitName(ext) { const d = new Date(), p = n => String(n).padStart(2, '0'); return 'Scan_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.' + ext; }
 
 async function uploadPages() {
-  if (!PAGES.length) return;
+  if (!PAGES.length || S.pgUpLaeuft) return;
+  S.pgUpLaeuft = true; setTimeout(() => { S.pgUpLaeuft = false; }, 1500);
   const pg = PAGES; PAGES = []; renderPages(); closeSheets();
   const job = { jid: Date.now() + '', name: zeitName('pdf'), mime: 'application/pdf', data: await blobB64(bildPdf(pg.map(p => p.full))), thumb: pg[0].thumb, preview: pg[0].prev, txt: pg.length + ' Seite(n)' };
   doUpload(job);
@@ -2170,14 +2181,19 @@ async function doUpload(job, fromQueue) {
   S.pending.push(job);
   if (!fromQueue && S.view !== 'feed') show('feed'); else renderFeed();
   try {
-    const j = await api('upload', { name: job.name, mime: job.mime, data: job.data, thumb: job.thumb, preview: job.preview });
+    if (!job.jid) job.jid = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    if (S.laeuft && S.laeuft[job.jid]) return;            // derselbe Beleg wird gerade schon hochgeladen
+    (S.laeuft = S.laeuft || {})[job.jid] = 1;
+    let j;
+    try { j = await api('upload', { name: job.name, mime: job.mime, data: job.data, thumb: job.thumb, preview: job.preview, clientId: job.jid }); }
+    finally { delete S.laeuft[job.jid]; }
     if (job.thumb) { THUMBS[j.beleg.id] = job.thumb; idb.set('th:' + j.beleg.id, job.thumb); }
     if (job.preview) idb.set('pv:' + j.beleg.id, job.preview);
     S.pending = S.pending.filter(p => p !== job);
     const dup = !!j.beleg._duplikat; delete j.beleg._duplikat;
     lokalUpdate(j.beleg);
     if (fromQueue) await queueRemove(job);
-    if (dup) { toast('Schon vorhanden (' + j.beleg.haendler + ', ' + eur(j.beleg.summe) + ') – Duplikat verworfen', 5000); return; }
+    if (dup) { toast(fromQueue ? 'Hochgeladen: ' + j.beleg.haendler + ' · ' + eur(j.beleg.summe) : 'Schon vorhanden (' + j.beleg.haendler + ', ' + eur(j.beleg.summe) + ') – nicht doppelt abgelegt', 5000); return; }
     toast((KAT[j.beleg.kategorie] || '') + ' ' + j.beleg.haendler + ' · ' + eur(j.beleg.summe) + ' erkannt');
     if (j.beleg.status !== 'ok') openDetail(j.beleg.id);
   } catch (e) {
@@ -2234,7 +2250,19 @@ function renderView() {
   if (S.view === 'journal') { if (S.jTab === 'vertraege') renderVertraege(); else if (S.jTab === 'vorgaenge') renderVorgaenge(); else if (S.jTab === 'dokumente') renderDokumente(); else renderJournal(); }
   if (S.view === 'suche' && ($('#q').value || $('#qZeit').value || $('#qKat').value)) suche();
 }
-function renderAll() { fillSelects(); renderView(); }
+function renderAll() { fillSelects(); renderView(); widgetAktualisieren(); }
+/** Android-Startbildschirm-Widget mit den Ausgaben des Monats versorgen. */
+function widgetAktualisieren() {
+  if (!(BRIDGE && BRIDGE.widgetUpdate)) return;
+  try {
+    const d = new Date(), key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), s2 = summen(key);
+    const top = Object.keys(s2.kat).sort((a, c) => s2.kat[c] - s2.kat[a]).slice(0, 2).map(k => (KAT[k] || '') + ' ' + k.replace('/Baumarkt', '').replace('/Energie', '') + ' ' + eur0(s2.kat[k]));
+    const bald = DATA.belege.filter(b => { if (istVertrag(b)) return vertragStatus(b).cls === 'r'; if (istSchreiben(b)) { const f = fristInfo(b); return f && f.cls === 'r'; } if (istDokument(b)) { const x = dokStatus(b); return x && x.cls === 'r'; } return rueckOffen(b) && tageBis(b.rueckgabeBis) <= 3; }).length;
+    const json = JSON.stringify({ titel: MON[d.getMonth()] + ' · Ausgaben', summe: eur(s2.total),
+      zeile: (top.join(' · ') || 'Noch keine Belege diesen Monat') + ' · ' + s2.n + ' Belege' + (bald ? '\n⏳ ' + bald + ' Frist' + (bald > 1 ? 'en' : '') + ' läuft bald ab' : '') });
+    if (json !== S.widgetJson) { S.widgetJson = json; BRIDGE.widgetUpdate(json); }
+  } catch (e) { }
+}
 function openSheet(id) { if (id === 'setSheet') renderSettings(); $('#' + id).classList.add('open'); history.pushState({ sheet: id }, ''); }
 function closeSheets() { const was = $$('.igSheet.open').length; $$('.igSheet.open').forEach(s => s.classList.remove('open')); if (was && history.state && history.state.sheet) history.back(); }
 window.addEventListener('popstate', () => $$('.igSheet.open').forEach(s => s.classList.remove('open')));

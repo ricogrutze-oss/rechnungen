@@ -30,7 +30,7 @@ const MAIL_ADRESSE = '';   // z. B. 'rico.mustermann@web.de' – leer = Mail-Imp
 const MAIL_LOESCHEN = true; // verarbeitete weitergeleitete Mails danach in den Gmail-Papierkorb (Original bleibt bei Web.de)
 // ==========================
 
-const VERSION = '1.8';
+const VERSION = '1.9';
 const KATEGORIEN = [
   'Lebensmittel', 'Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Auto', 'Kinder',
   'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Telefon/Internet',
@@ -413,8 +413,15 @@ function grundBeleg_(datum, typ) {
   };
 }
 
+function fingerabdruck_(bytes) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bytes).map(x => ('0' + (x & 255).toString(16)).slice(-2)).join('');
+}
+
 function verarbeiteDatei_(file, extra) {
   const blob = file.getBlob();
+  const hash = extra.hash || fingerabdruck_(blob.getBytes());
+  const gleich = alle_().filter(x => x.hash === hash || (extra.clientId && x.clientId === extra.clientId))[0];
+  if (gleich) { file.setTrashed(true); const k = JSON.parse(JSON.stringify(gleich)); k._duplikat = true; return k; }
   let mail = null;
   try { const d = file.getDescription() || ''; if (d.indexOf('MAIL|') === 0) { const t = d.split('|'); const force = t[t.length - 1] === 'FORCE'; mail = { von: t[1] || '', betreff: t.slice(2, force ? -1 : undefined).join('|'), bewusst: force }; } } catch (e) { }
   const ki = erkennen_(blob, mail);
@@ -428,7 +435,11 @@ function verarbeiteDatei_(file, extra) {
   b.quelle = mail ? 'mail' : (extra.quelle || 'drive');
   if (mail) b.mail = mail;
 
-  const exakt = b.typ === 'rechnung' ? alle_().filter(x => exaktDoppelt_(x, b))[0] : null;
+  b.hash = hash; if (extra.clientId) b.clientId = extra.clientId;
+  const nachKi = alle_();               // nach der (langsamen) Erkennung erneut prüfen – parallele Uploads
+  const zwischen = nachKi.filter(x => x.hash === hash || (b.clientId && x.clientId === b.clientId))[0];
+  if (zwischen) { file.setTrashed(true); const k = JSON.parse(JSON.stringify(zwischen)); k._duplikat = true; return k; }
+  const exakt = b.typ === 'rechnung' ? nachKi.filter(x => exaktDoppelt_(x, b))[0] : null;
   if (exakt) {                                   // gleiche Rechnung schon vorhanden → neue Datei verwerfen
     file.setTrashed(true);
     const kopie = JSON.parse(JSON.stringify(exakt)); kopie._duplikat = true;
@@ -866,10 +877,14 @@ function upload_(req) {
   const mime = req.mime || 'application/pdf';
   const bytes = Utilities.base64Decode(String(req.data).split(',').pop());
   const name = req.name || ('Scan_' + Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyyMMdd_HHmmss') + '.' + mimeExt_(mime));
+  // Gleicher Upload schon da? (erneuter Versuch nach Verbindungsabbruch oder dieselbe Datei nochmal)
+  const hash = fingerabdruck_(bytes);
+  const schon = alle_().filter(x => (req.clientId && x.clientId === req.clientId) || x.hash === hash)[0];
+  if (schon) { const k = ohneThumb_(schon); k._duplikat = true; return { ok: true, beleg: k }; }
   // Erst in _System anlegen, damit der 15-Minuten-Lauf die Datei nicht parallel greift
   const file = DriveApp.getFolderById(P.getProperty('SYS_ID')).createFile(Utilities.newBlob(bytes, mime, name));
   try {
-    const b = verarbeiteDatei_(file, { thumb: req.thumb, preview: req.preview, quelle: 'app' });
+    const b = verarbeiteDatei_(file, { thumb: req.thumb, preview: req.preview, quelle: 'app', hash: hash, clientId: req.clientId || '' });
     return { ok: true, beleg: ohneThumb_(b) };
   } catch (err) {
     // Datei in den Eingang legen, der Auslöser versucht es automatisch erneut.

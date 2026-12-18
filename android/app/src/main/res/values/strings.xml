@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Belege</string>
+    <string name="widget_beschreibung">Ausgaben dieses Monats und schnell scannen</string>
 </resources>
