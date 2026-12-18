@@ -27,6 +27,17 @@ button{font-family:inherit}
 .cImg{position:relative;width:100%;aspect-ratio:4/3;max-height:560px;background:var(--tb-panel2);overflow:hidden;cursor:pointer}
 .cImg img{width:100%;height:100%;object-fit:cover;display:block}
 .cImg.hasImg{aspect-ratio:4/5}
+.cImg.bonW{aspect-ratio:auto;max-height:none}
+.bon{padding:16px 18px 14px;background:radial-gradient(120% 90% at 20% 0%,color-mix(in srgb,var(--tb-acc) 14%,var(--tb-panel2)),var(--tb-panel2) 60%);font-variant-numeric:tabular-nums}
+.bon .bh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:13px;color:var(--tb-dim);margin-bottom:8px}
+.bon .bh b{color:var(--tb-text);font-size:15px}
+.bon .br{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px dashed var(--tb-edge);font-size:14px}
+.bon .br span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bon .br em{font-style:normal;color:var(--tb-dim);margin-right:4px}
+.bon .br.neg{color:var(--tb-dim)}
+.bon .bm{font-size:13px;color:var(--tb-dim);padding:6px 0 0}
+.bon .bt{display:flex;justify-content:space-between;font-weight:800;font-size:18px;padding-top:9px}
+.car .sl .bon{min-height:100%}
 .car{display:flex;width:100%;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .car::-webkit-scrollbar{display:none}
 .car>.sl{flex:0 0 100%;height:100%;position:relative;scroll-snap-align:start;overflow:hidden}
@@ -361,7 +372,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   <!-- DASHBOARD -->
   <section class="view" id="v-dash">
     <div class="per">
-      <div class="seg" id="dMode"><button data-m="monat" class="on">Monat</button><button data-m="jahr">Jahr</button></div>
+      <div class="seg" id="dMode"><button data-m="tag">Tag</button><button data-m="monat" class="on">Monat</button><button data-m="jahr">Jahr</button></div>
       <div style="display:flex;align-items:center;gap:2px">
         <button class="igBtn" id="dPrev" title="Zurück"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <b id="dLbl"></b>
@@ -508,7 +519,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v2.2';
+const APP_VER = 'v2.4';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -870,14 +881,20 @@ function cardHtml(b) {
   const pos = b.positionen || [];
   const namen = pos.filter(p => p.betrag >= 0).map(p => p.klartext || p.text).filter(Boolean);
   const cap = namen.slice(0, 3).join(', ') + (namen.length > 3 ? ' …' : '');
+  // Statt Belegbild die erkannte Auflistung zeigen (übersichtlicher), Bild bleibt in den Details
+  const bonL = pos.length ? '<div class="bon"><div class="bh"><b>' + esc(b.haendler || 'Beleg') + '</b><span>' + esc(dDE(b.datum)) + '</span></div>' +
+    pos.slice(0, 8).map(p => '<div class="br' + (p.betrag < 0 ? ' neg' : '') + '"><span>' + (p.menge > 1 ? '<em>' + p.menge + '×</em>' : '') + esc(p.klartext || p.text || '') + '</span><b>' + eur(p.betrag) + '</b></div>').join('') +
+    (pos.length > 8 ? '<div class="bm">+ ' + (pos.length - 8) + ' weitere Positionen</div>' : '') +
+    '<div class="bt"><span>Summe</span><span>' + eur(b.summe) + '</span></div></div>' : '';
   return '<article class="card" data-id="' + b.id + '">' +
     '<div class="cHd"><div class="av' + (b.status !== 'ok' ? ' pr' : '') + '"><span>' + e + '</span></div>' +
     '<div class="nm"><b>' + esc(b.haendler || 'Beleg') + '</b><small>' + esc([b.ort, b.kategorie].filter(Boolean).join(' · ')) + '</small></div>' +
     '<button class="igBtn" data-open="' + b.id + '" title="Details"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></div>' +
     (gsc ? '<div class="cImg" data-open="' + b.id + '"><div class="car">' +
-        '<div class="sl" data-th="' + b.id + '"><div class="tile"><div class="em">' + e + '</div><div class="am">' + eur(b.summe) + '</div><div class="hd">' + esc(b.haendler || '') + '</div></div></div>' +
+        (bonL ? '<div class="sl">' + bonL + '</div>' : '<div class="sl" data-th="' + b.id + '"><div class="tile"><div class="em">' + e + '</div><div class="am">' + eur(b.summe) + '</div><div class="hd">' + esc(b.haendler || '') + '</div></div></div>') +
         '<div class="sl" data-th="' + gsc.id + '"><div class="tile"><div class="em">🛡️</div><div class="am" style="font-size:24px">' + esc((gsc.garantie || {}).produkt || 'Garantieschein') + '</div><div class="hd">' + (gsc.garantieBis ? 'Garantie bis ' + dDE(gsc.garantieBis) : '') + '</div></div></div>' +
         '</div><span class="slLbl">🧾 Rechnung</span><div class="cdots"><i class="on"></i><i></i></div></div>'
+      : bonL ? '<div class="cImg bonW" data-open="' + b.id + '">' + bonL + '</div>'
       : '<div class="cImg" data-open="' + b.id + '" data-th="' + b.id + '"><div class="tile"><div class="em">' + e + '</div><div class="am">' + eur(b.summe) + '</div><div class="hd">' + esc(b.haendler || '') + '</div></div></div>') +
     '<div class="cAct"><button class="igBtn' + (b.favorit ? ' on' : '') + '" data-fav="' + b.id + '" title="Favorit">' + herz(b.favorit) + '</button>' +
     '<button class="igBtn" data-orig="' + b.id + '" title="Original in Drive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>' +
@@ -891,8 +908,8 @@ function cardHtml(b) {
     (rueckOffen(b) ? '<span class="badge ' + (tageBis(b.rueckgabeBis) <= 3 ? 'r' : '') + '">↩ bis ' + dDE(b.rueckgabeBis).slice(0, 6) + '</span>' : '') + '</div>' +
     '<div class="cTx"><div class="sum">' + (ab ? esc(ab.art || 'Abrechnung') + ' ' + (ab.zeitraumBis ? ab.zeitraumBis.slice(0, 4) : '') + ': ' + (b.summe < 0 ? eur(-b.summe) + ' Guthaben' : eur(b.summe) + ' Nachzahlung') : eur(b.summe)) + '</div>' +
     (ab && ab.neuerAbschlag ? '<div class="cap">Neuer Abschlag ' + eur(ab.neuerAbschlag) + (ab.abschlagAb ? ' ab ' + dDE(ab.abschlagAb) : '') + '</div>' : '') +
-    (cap ? '<div class="cap"><b>' + esc(b.haendler || '') + '</b> ' + esc(cap) + '</div>' : '') +
-    (pos.length > 1 ? '<div class="more" data-open="' + b.id + '">Alle ' + pos.length + ' Positionen ansehen</div>' : '') +
+    (cap && !bonL ? '<div class="cap"><b>' + esc(b.haendler || '') + '</b> ' + esc(cap) + '</div>' : '') +
+    (pos.length > 8 ? '<div class="more" data-open="' + b.id + '">Alle ' + pos.length + ' Positionen ansehen</div>' : '') +
     (vorgangVon(b) ? '<div class="more" data-vg="' + b.vorgangId + '">📁 ' + esc(vorgangVon(b).titel) + '</div>' : '') +
     '<div class="dt">' + esc(relDatum(b.datum)) + ' · ' + esc(b.belegnr || '') + (b.quelle === 'mail' ? ' · per Mail' : '') + '</div></div></article>';
 }
@@ -1093,8 +1110,11 @@ async function kiSuche() {
 }
 
 /* ---------- DASHBOARD ---------- */
+const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const isoTag = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 function periode() {
   const d = S.dDate, y = d.getFullYear(), m = d.getMonth();
+  if (S.dMode === 'tag') { const v = new Date(y, m, d.getDate() - 1); return { key: isoTag(d), lbl: WT[d.getDay()] + ', ' + d.getDate() + '. ' + MON[m].slice(0, 3) + ' ' + y, prev: isoTag(v) }; }
   if (S.dMode === 'jahr') return { key: String(y), lbl: String(y), prev: String(y - 1) };
   const pm = new Date(y, m - 1, 1);
   return { key: y + '-' + String(m + 1).padStart(2, '0'), lbl: MON[m] + ' ' + y, prev: pm.getFullYear() + '-' + String(pm.getMonth() + 1).padStart(2, '0') };
@@ -1116,7 +1136,7 @@ function renderDash() {
   let sub = cur.n + ' Beleg' + (cur.n === 1 ? '' : 'e');
   if (prv.total > 0) {
     const d = (cur.total - prv.total) / prv.total * 100;
-    sub += ' · <span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲ ' : '▼ ') + Math.abs(d).toFixed(0) + ' %</span> zum ' + (S.dMode === 'jahr' ? 'Vorjahr' : 'Vormonat') + ' (' + eur0(prv.total) + ')';
+    sub += ' · <span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲ ' : '▼ ') + Math.abs(d).toFixed(0) + ' %</span> zum ' + (S.dMode === 'jahr' ? 'Vorjahr' : S.dMode === 'tag' ? 'Vortag' : 'Vormonat') + ' (' + eur0(prv.total) + ')';
   }
   $('#dSub').innerHTML = sub;
 
@@ -1125,6 +1145,11 @@ function renderDash() {
   if (S.dMode === 'jahr') { const y = S.dDate.getFullYear(); tage = y === new Date().getFullYear() ? (Math.floor((new Date() - new Date(y, 0, 1)) / 864e5) + 1) : 365; }
   else { const y = S.dDate.getFullYear(), m = S.dDate.getMonth(); const now = new Date(); tage = (y === now.getFullYear() && m === now.getMonth()) ? now.getDate() : new Date(y, m + 1, 0).getDate(); }
   const lm = summen('').total, monate = new Set(DATA.belege.filter(istAusgabe).map(b => (b.datum || '').slice(0, 7))).size || 1;
+  if (S.dMode === 'tag') {
+    const mk = p.key.slice(0, 7), ms = summen(mk), now = new Date(), tm = (S.dDate.getFullYear() === now.getFullYear() && S.dDate.getMonth() === now.getMonth()) ? now.getDate() : new Date(S.dDate.getFullYear(), S.dDate.getMonth() + 1, 0).getDate();
+    $('#dKpi').innerHTML = '<div class="kpi"><small>Belege</small><b>' + cur.n + '</b></div><div class="kpi"><small>Ø pro Beleg</small><b>' + eur0(cur.n ? cur.total / cur.n : 0) + '</b></div>' +
+      '<div class="kpi"><small>Ø Tag im ' + MON[S.dDate.getMonth()].slice(0, 3) + '</small><b>' + eur0(ms.total / Math.max(1, tm)) + '</b></div>';
+  } else
   $('#dKpi').innerHTML = '<div class="kpi"><small>pro Tag</small><b>' + eur0(cur.total / Math.max(1, tage)) + '</b></div>' +
     '<div class="kpi"><small>Ø pro Beleg</small><b>' + eur0(cur.n ? cur.total / cur.n : 0) + '</b></div>' +
     '<div class="kpi"><small>Ø je Monat</small><b>' + eur0(lm / monate) + '</b></div>';
@@ -1133,14 +1158,14 @@ function renderDash() {
   const ks = Object.keys(cur.kat).sort((a, b) => cur.kat[b] - cur.kat[a]);
   const max = ks.length ? cur.kat[ks[0]] : 1;
   const bud = (DATA.config || {}).budgets || {};
-  const budMon = S.dMode === 'jahr' ? 12 : 1;
-  const ueber = Object.keys(bud).filter(k => bud[k] > 0 && (cur.kat[k] || 0) >= bud[k] * budMon * 0.8);
+  const budMon = S.dMode === 'jahr' ? 12 : S.dMode === 'tag' ? 0 : 1;
+  const ueber = !budMon ? [] : Object.keys(bud).filter(k => bud[k] > 0 && (cur.kat[k] || 0) >= bud[k] * budMon * 0.8);
   if (ueber.length) $('#dSub').innerHTML += '<br><span class="up">🎯 ' + ueber.map(k => esc(k) + ' ' + Math.round((cur.kat[k] || 0) / (bud[k] * budMon) * 100) + ' %').join(' · ') + ' vom Budget</span>';
-  const bks = Object.keys(bud).filter(k => bud[k] > 0 && !cur.kat[k]);
+  const bks = !budMon ? [] : Object.keys(bud).filter(k => bud[k] > 0 && !cur.kat[k]);
   bks.forEach(k => { cur.kat[k] = 0; ks.push(k); });
   $('#dCats').innerHTML = ks.map(k => {
     const v = cur.kat[k], pv = prv.kat[k] || 0;
-    const bg = bud[k] > 0 ? bud[k] * budMon : 0;
+    const bg = bud[k] > 0 && budMon ? bud[k] * budMon : 0;
     if (bg) return '<div class="cat" data-cat="' + esc(k) + '"><span class="e">' + (KAT[k] || '📦') + '</span>' +
       '<div class="n">' + esc(k) + '<span' + (v > bg ? ' class="up"' : '') + '>' + Math.round(v / bg * 100) + ' % von ' + eur0(bg) + '</span></div>' +
       '<span class="v">' + eur(v) + '</span><div class="bar"><i style="width:' + Math.min(100, Math.max(2, v / bg * 100)) + '%;' + (v > bg ? 'background:var(--tb-red)' : v > bg * 0.8 ? 'background:var(--tb-orange)' : '') + '"></i></div></div>';
@@ -1195,17 +1220,20 @@ function renderDash() {
 function renderTrend() {
   // 12 Monate bis zum gewählten Monat bzw. 12 Monate des Jahres
   const y = S.dDate.getFullYear(), m = S.dDate.getMonth();
-  const mons = [];
+  const mons = [], tagM = S.dMode === 'tag';
   if (S.dMode === 'jahr') for (let i = 0; i < 12; i++) mons.push(new Date(y, i, 1));
+  else if (tagM) for (let i = 13; i >= 0; i--) mons.push(new Date(y, m, S.dDate.getDate() - i));
   else for (let i = 11; i >= 0; i--) mons.push(new Date(y, m - i, 1));
-  const key = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-  const sel = S.dMode === 'jahr' ? null : key(new Date(y, m, 1));
+  const key = d => tagM ? isoTag(d) : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const sel = S.dMode === 'jahr' ? null : key(tagM ? S.dDate : new Date(y, m, 1));
   const vals = mons.map(d => summen(key(d)).total);
-  $('#dTrendH').textContent = S.dMode === 'jahr' ? 'Monate ' + y : 'Letzte 12 Monate';
+  const lbl = d => tagM ? String(d.getDate()) : MON[d.getMonth()].slice(0, 3);
+  const tipLbl = d => tagM ? WT[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()] : MON[d.getMonth()] + ' ' + d.getFullYear();
+  $('#dTrendH').textContent = S.dMode === 'jahr' ? 'Monate ' + y : tagM ? 'Letzte 14 Tage' : 'Letzte 12 Monate';
   const W = 640, H = 200, padL = 44, padB = 22, padT = 10;
   const mx = Math.max(1, ...vals);
   const nice = (() => { const e = Math.pow(10, Math.floor(Math.log10(mx))); const f = mx / e; return (f <= 2 ? 2 : f <= 5 ? 5 : 10) * e; })();
-  const bw = (W - padL) / 12, sx = i => padL + i * bw, sy = v => padT + (H - padT - padB) * (1 - v / nice);
+  const bw = (W - padL) / mons.length, sx = i => padL + i * bw, sy = v => padT + (H - padT - padB) * (1 - v / nice);
   let g = '';
   [0, .5, 1].forEach(f => { const yy = sy(nice * f); g += '<line x1="' + padL + '" x2="' + W + '" y1="' + yy + '" y2="' + yy + '" stroke="var(--tb-edge)" stroke-width="1"/><text x="' + (padL - 6) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="11" fill="var(--tb-dim)">' + eur0(nice * f).replace(/\s?€/, '') + '</text>'; });
   vals.forEach((v, i) => {
@@ -1214,7 +1242,7 @@ function renderTrend() {
     const r = Math.min(4, w / 2, h);
     const fill = (sel === null || k === sel) ? 'var(--tb-acc)' : 'color-mix(in srgb,var(--tb-acc) 45%,var(--tb-panel2))';
     if (h > 0) g += '<path d="M' + x + ' ' + (H - padB) + 'V' + (yy + r) + 'Q' + x + ' ' + yy + ' ' + (x + r) + ' ' + yy + 'H' + (x + w - r) + 'Q' + (x + w) + ' ' + yy + ' ' + (x + w) + ' ' + (yy + r) + 'V' + (H - padB) + 'Z" fill="' + fill + '"/>';
-    g += '<text x="' + (sx(i) + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="11" fill="' + (k === sel ? 'var(--tb-text)' : 'var(--tb-dim)') + '"' + (k === sel ? ' font-weight="700"' : '') + '>' + MON[mons[i].getMonth()].slice(0, 3) + '</text>';
+    g += '<text x="' + (sx(i) + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="11" fill="' + (k === sel ? 'var(--tb-text)' : 'var(--tb-dim)') + '"' + (k === sel ? ' font-weight="700"' : '') + '>' + lbl(mons[i]) + '</text>';
     g += '<rect class="hit" data-i="' + i + '" x="' + sx(i) + '" y="0" width="' + bw + '" height="' + H + '" fill="transparent" style="cursor:pointer"/>';
   });
   $('#dTrend').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Ausgaben pro Monat">' + g + '</svg><div class="tip"></div>';
@@ -1222,11 +1250,11 @@ function renderTrend() {
   $$('#dTrend .hit').forEach(r => {
     const show = () => {
       const i = +r.dataset.i, box = $('#dTrend svg').getBoundingClientRect(), f = box.width / W;
-      tip.innerHTML = MON[mons[i].getMonth()] + ' ' + mons[i].getFullYear() + '<br><b>' + eur(vals[i]) + '</b>';
+      tip.innerHTML = tipLbl(mons[i]) + '<br><b>' + eur(vals[i]) + '</b>';
       tip.style.left = ((sx(i) + bw / 2) * f) + 'px'; tip.style.top = (sy(vals[i]) * f - 6) + 'px'; tip.style.display = 'block';
     };
     r.addEventListener('mouseenter', show); r.addEventListener('mouseleave', () => tip.style.display = 'none');
-    r.addEventListener('click', () => { if (tip.style.display === 'block' && tip.dataset.i === r.dataset.i) { S.dMode = 'monat'; S.dDate = new Date(mons[+r.dataset.i]); setMode(); renderDash(); } else { show(); tip.dataset.i = r.dataset.i; } });
+    r.addEventListener('click', () => { if (tip.style.display === 'block' && tip.dataset.i === r.dataset.i) { if (!tagM) S.dMode = 'monat'; S.dDate = new Date(mons[+r.dataset.i]); setMode(); renderDash(); } else { show(); tip.dataset.i = r.dataset.i; } });
   });
 }
 function setMode() { $$('#dMode button').forEach(b => b.classList.toggle('on', b.dataset.m === S.dMode)); }
@@ -2325,8 +2353,13 @@ $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') suche(); });
 $('#qZeit').onchange = suche; $('#qKat').onchange = suche;
 $('#aiBtn').onclick = kiSuche;
 $$('#dMode button').forEach(b => b.onclick = () => { S.dMode = b.dataset.m; setMode(); renderDash(); });
-$('#dPrev').onclick = () => { const d = S.dDate; S.dDate = S.dMode === 'jahr' ? new Date(d.getFullYear() - 1, d.getMonth(), 1) : new Date(d.getFullYear(), d.getMonth() - 1, 1); renderDash(); };
-$('#dNext').onclick = () => { const d = S.dDate; S.dDate = S.dMode === 'jahr' ? new Date(d.getFullYear() + 1, d.getMonth(), 1) : new Date(d.getFullYear(), d.getMonth() + 1, 1); renderDash(); };
+function dSchritt(n) {
+  const d = S.dDate;
+  S.dDate = S.dMode === 'jahr' ? new Date(d.getFullYear() + n, d.getMonth(), 1) : S.dMode === 'tag' ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + n) : new Date(d.getFullYear(), d.getMonth() + n, 1);
+  renderDash();
+}
+$('#dPrev').onclick = () => dSchritt(-1);
+$('#dNext').onclick = () => dSchritt(1);
 $('#dStCsv').onclick = () => { const y = String(S.dDate.getFullYear()); download('Steuer-Belege_' + y + '.csv', csv(DATA.belege.filter(b => b.steuer && (b.datum || '').startsWith(y)).sort((a, b) => a.datum.localeCompare(b.datum)), true)); };
 ['#jJahr', '#jMon', '#jKat', '#jSt'].forEach(s => $(s).onchange = renderJournal);
 $$('#jSeg button').forEach(x => x.onclick = () => showJ(x.dataset.j));
