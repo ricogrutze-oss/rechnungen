@@ -30,7 +30,7 @@ const MAIL_ADRESSE = '';   // z. B. 'rico.mustermann@web.de' – leer = Mail-Imp
 const MAIL_LOESCHEN = true; // verarbeitete weitergeleitete Mails danach in den Gmail-Papierkorb (Original bleibt bei Web.de)
 // ==========================
 
-const VERSION = '1.9';
+const VERSION = '2.0';
 const KATEGORIEN = [
   'Lebensmittel', 'Technik', 'Haushalt', 'Werkstatt/Baumarkt', 'Auto', 'Kinder',
   'Haustiere', 'Gesundheit', 'Kleidung', 'Freizeit', 'Wohnen/Energie', 'Telefon/Internet',
@@ -445,8 +445,14 @@ function verarbeiteDatei_(file, extra) {
     const kopie = JSON.parse(JSON.stringify(exakt)); kopie._duplikat = true;
     return kopie;
   }
+  // Bestellbestätigung ↔ spätere Rechnung: nur einen Eintrag behalten (die Rechnung)
+  const best = b.typ === 'rechnung' ? bestellPartner_(b, nachKi) : null;
+  if (best && b.bestellung) {                    // Rechnung ist schon da → Bestätigung nicht nochmal ablegen
+    file.setTrashed(true); const k = JSON.parse(JSON.stringify(best)); k._duplikat = true; return k;
+  }
   duplikatPruefen_(b);
   ablegen_(file, b);
+  if (best) { speichern_(b); doppeltEntfernen_(best, b); }
   if (b.typ === 'rechnung' && (ki.belegtyp === 'vertragsrechnung' || ki.belegtyp === 'abrechnung')) vertragVerknuepfen_(b, ki);
   vorgangZuordnen_(b, ki);
   if (b.typ === 'garantie') garantieVerknuepfen_(b);
@@ -472,6 +478,7 @@ function uebernehmeKi_(b, ki) {
   b.summe = rund_(Number(ki.summe) || 0);
   b.waehrung = ki.waehrung || 'EUR';
   b.zahlungsart = ki.zahlungsart || '';
+  if (ki.bestellbestaetigung) b.bestellung = true; else delete b.bestellung;
   b.mwst = (ki.mwst || []).map(m => ({ satz: Number(m.satz) || 0, betrag: rund_(Number(m.betrag) || 0) }));
   b.positionen = (ki.positionen || []).map(p => ({
     text: String(p.text || '').trim(),
@@ -803,6 +810,13 @@ function garantieAnRechnung_(gs, r) {
 
 /** Gleicher Händler, gleiches Datum, gleicher Betrag → vermutlich doppelt (z. B. per Mail und als Foto). */
 /** Exakt gleicher Beleg: gleiches Datum, gleicher Betrag, gleicher Händler und gleiche Rechnungsnr. bzw. gleiche Positionen. */
+/** Passt eine Bestellbestätigung zu einer Rechnung (gleicher Händler, gleicher Betrag, max. 60 Tage auseinander)? */
+function bestellPartner_(b, liste) {
+  return liste.filter(x => x.id !== b.id && (x.typ || 'rechnung') === 'rechnung' && !!x.bestellung !== !!b.bestellung &&
+    haendlerKey_(x.haendler).split(' ')[0] === haendlerKey_(b.haendler).split(' ')[0] && Math.abs((Number(x.summe) || 0) - (Number(b.summe) || 0)) < 0.01 &&
+    Math.abs(new Date(x.datum) - new Date(b.datum)) <= 60 * 864e5)[0] || null;
+}
+
 function exaktDoppelt_(a, b) {
   const art = x => x.typ || 'rechnung';
   if (art(a) !== 'rechnung' || art(b) !== 'rechnung' || a.status === 'fehler' || b.status === 'fehler') return false;
@@ -1392,7 +1406,8 @@ function mailKlassifizieren_(von, betreff, text, anhaenge) {
   const prompt = [
     'Du filterst E-Mails für eine private Beleg- und Dokumentenablage. Entscheide, ob die Mail abgelegt werden soll.',
     'RELEVANT (ablegen): Rechnungen, Quittungen, Gutschriften, Kaufbelege; Verträge, Vertragsbestätigungen, Vertragszusammenfassungen, Versicherungsscheine/Policen, Beitragsrechnungen, Preis- oder Tarifänderungen; Jahres-/Nebenkosten-/Verbrauchsabrechnungen; Kündigungsbestätigungen; Mahnungen und Zahlungsaufforderungen; Bescheide von Behörden/Finanzamt; wichtige Schreiben von Vermieter, Hausverwaltung, Versicherung, Bank, Arbeitgeber, Hochschule mit Inhalt oder Handlungsbedarf.',
-    'NICHT RELEVANT: Werbung, Newsletter, Angebote, Gutscheine, Umfragen, Bewertungsanfragen, Versand-/Lieferbenachrichtigungen, Passwort-/Login-/Sicherheitscodes, Kontoauszugs-Hinweise ohne Inhalt, Spendenaufrufe, soziale Netzwerke, private Unterhaltungen. Eine reine Bestellbestätigung nur dann, wenn sie Preise enthält und erkennbar keine separate Rechnung folgt.',
+    'NICHT RELEVANT: Werbung, Newsletter, Angebote, Gutscheine, Umfragen, Bewertungsanfragen, Versand-/Lieferbenachrichtigungen ohne Preise, Passwort-/Login-/Sicherheitscodes, Kontoauszugs-Hinweise ohne Inhalt, Spendenaufrufe, soziale Netzwerke, private Unterhaltungen.',
+    'BESTELLUNGEN: Bestellbestätigungen, Auftrags- und Buchungsbestätigungen aus Online-Shops und von Webseiten (Amazon, eBay, Otto, Booking, Bahn, Ticketshops usw.) sind RELEVANT, wenn sie bestellte Artikel bzw. Leistungen mit Preis oder Gesamtbetrag nennen – auch wenn später noch eine Rechnung kommt. Rechnungen von Webseiten/Shops (auch als Link-Mail mit Betrag) sind immer relevant. Werbung des Shops (Empfehlungen, Rabattaktionen, „Das könnte dir gefallen“) ist NICHT relevant.',
     'anhaenge: Namen der Anhänge, die abgelegt werden sollen (keine AGB, Widerrufsbelehrungen, Datenschutzhinweise, Logos). Leer, wenn keiner passt.',
     'mailtextAlsBeleg: true, wenn die Rechnung/das Schreiben selbst im Mailtext steht und kein passender Anhang da ist.',
     '',
@@ -1467,6 +1482,7 @@ function erkennen_(blob, mail) {
     mail && mail.bewusst ? 'Der Nutzer hat diesen E-Mail-Verlauf bewusst zur Ablage geschickt. Ist es keine Rechnung/kein Vertrag/keine Abrechnung, dann belegtyp "schreiben"; kurzfassung fasst den ganzen Verlauf zusammen, richtung nach der letzten Nachricht, datum = Datum der letzten Nachricht.' : '',
     '',
     '- onlineKauf = true bei Fernabsatz (Online-Shop, Bestellung per Internet/Telefon/Katalog mit Lieferung) – dort gilt das Widerrufsrecht. rueckgabeTage = auf dem Beleg genannte Rückgabe-/Widerrufsfrist in Tagen (z. B. 30), sonst 14.',
+    '- bestellbestaetigung = true, wenn das Dokument eine Bestell-, Auftrags- oder Buchungsbestätigung ist und KEINE Rechnung (keine Rechnungsnummer, Wörter wie „Bestellbestätigung“, „Ihre Bestellung“, „Order confirmation“). belegtyp dann "rechnung"; rechnungsnr = Bestellnummer.',
     '- unsicher = true, wenn der Beleg schwer lesbar ist oder wichtige Angaben fehlen; hinweis = kurzer Grund.',
     'Antworte nur mit JSON nach dem Schema.'
   ].filter(Boolean).join('\n');
@@ -1490,7 +1506,7 @@ function erkennen_(blob, mail) {
       },
       steuer: { type: 'STRING', enum: STEUER }, arbeitskosten: { type: 'NUMBER' },
       unsicher: { type: 'BOOLEAN' }, hinweis: { type: 'STRING' },
-      onlineKauf: { type: 'BOOLEAN' }, rueckgabeTage: { type: 'INTEGER' },
+      onlineKauf: { type: 'BOOLEAN' }, rueckgabeTage: { type: 'INTEGER' }, bestellbestaetigung: { type: 'BOOLEAN' },
       belegtyp: { type: 'STRING', enum: ['rechnung', 'vertrag', 'vertragsrechnung', 'abrechnung', 'schreiben', 'garantie', 'dokument'] },
       dokument: { type: 'OBJECT', properties: {
         art: { type: 'STRING', enum: DOKUMENTARTEN }, titel: { type: 'STRING' }, aussteller: { type: 'STRING' }, inhaber: { type: 'STRING' },

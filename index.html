@@ -519,7 +519,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v2.4';
+const APP_VER = 'v2.5';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -904,6 +904,7 @@ function cardHtml(b) {
     (g ? '<span class="badge ' + g.cls + '">🛡 ' + esc(g.txt) + '</span>' : '') +
     (ab ? '<span class="badge ' + (b.summe < 0 ? 'g' : 'w') + '">' + (b.summe < 0 ? 'Guthaben' : 'Nachzahlung') + '</span>' : '') +
     (vtr ? '<span class="badge">' + (VART[(vtr.vertrag || {}).art] || '📄') + ' ' + esc(vtr.belegnr) + '</span>' : '') +
+    (b.bestellung ? '<span class="badge">📦 Bestellung</span>' : '') +
     (b.duplikatVon ? '<span class="badge r">doppelt?</span>' : '') +
     (rueckOffen(b) ? '<span class="badge ' + (tageBis(b.rueckgabeBis) <= 3 ? 'r' : '') + '">↩ bis ' + dDE(b.rueckgabeBis).slice(0, 6) + '</span>' : '') + '</div>' +
     '<div class="cTx"><div class="sum">' + (ab ? esc(ab.art || 'Abrechnung') + ' ' + (ab.zeitraumBis ? ab.zeitraumBis.slice(0, 4) : '') + ': ' + (b.summe < 0 ? eur(-b.summe) + ' Guthaben' : eur(b.summe) + ' Nachzahlung') : eur(b.summe)) + '</div>' +
