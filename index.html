@@ -508,7 +508,7 @@ body.hasTabbar{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 
 <script>
 'use strict';
-const APP_VER = 'v2.0';
+const APP_VER = 'v2.1';
 const KAT = {
   'Lebensmittel':'🛒','Technik':'💻','Haushalt':'🧴','Werkstatt/Baumarkt':'🔨','Auto':'🚗','Kinder':'🧸',
   'Haustiere':'🐾','Gesundheit':'💊','Kleidung':'👕','Freizeit':'🎟️','Wohnen/Energie':'🏠',
@@ -1012,6 +1012,7 @@ function zeitOk(b, z) {
   const y = new Date().getFullYear();
   if (z === 'jahr') return (b.datum || '').startsWith(String(y));
   if (z === 'vorjahr') return (b.datum || '').startsWith(String(y - 1));
+  if (z.startsWith('m:')) return (b.datum || '').startsWith(z.slice(2));
   const d = new Date(); d.setMonth(d.getMonth() - 12);
   return (b.datum || '') >= d.toISOString().slice(0, 10);
 }
@@ -1031,6 +1032,7 @@ function suche() {
       istSchreiben(b) ? 'schreiben brief post ' + [b.schreiben.betreff, b.schreiben.kurzfassung, b.schreiben.aktenzeichen, b.schreiben.fristArt].join(' ') : '',
       vorgangVon(b) ? vorgangVon(b).titel : '', b.abrechnung ? 'abrechnung jahresabrechnung ' + (ab.art || '') + ' nebenkosten' : ''].join(' '));
     let best = null, bestS = 0;
+    const artikel = [];          // Positionen, die selbst zur Suche passen (für Mengen/Beträge)
     const posL = (b.positionen || []).length ? b.positionen : [null];
     posL.forEach(p => {
       const t = p ? norm([p.text, p.klartext, p.kategorie, (p.suchbegriffe || []).join(' ')].join(' ')) : '';
@@ -1038,11 +1040,21 @@ function suche() {
       let s = 0;
       for (const tok of toks) { const h = tokTreffer(tok, all, words); if (!h) { s = 0; break; } s += h + (p && tokTreffer(tok, t, t.split(/[\s,.-]+/)) ? 2 : 0); }
       if (s > bestS) { bestS = s; best = p; }
+      if (p && p.betrag > 0 && toks.every(tok => tokTreffer(tok, t, t.split(/[\s,.-]+/)))) artikel.push(p);
     });
-    if (bestS) res.push({ b, score: bestS, pos: best });
+    if (bestS) res.push({ b, score: bestS, pos: artikel[0] || best, artikel });
   });
   res.sort((a, c) => c.score - a.score || (c.b.datum || '').localeCompare(a.b.datum || ''));
-  zeigeTreffer(res, qr ? res.length + ' Treffer' + (res.length ? ' · Summe ' + eur(res.reduce((s, r) => s + (Number(r.b.summe) || 0), 0)) : '') : '');
+  const art = res.flatMap(r => r.artikel || []);
+  let info = '';
+  if (qr && art.length) {
+    const menge = art.reduce((a, p) => a + (Number(p.menge) > 0 ? Number(p.menge) : 1), 0), betrag = art.reduce((a, p) => a + (Number(p.betrag) || 0), 0);
+    const belegeMit = res.filter(r => (r.artikel || []).length).length;
+    info = '🛒 ' + (Math.round(menge * 100) / 100).toLocaleString('de-DE') + '× gekauft auf ' + belegeMit + ' Beleg' + (belegeMit === 1 ? '' : 'en') + ' · ' + eur(betrag) + ' für den Artikel' +
+      (belegeMit ? ' · Ø ' + eur(betrag / menge) + ' pro Stück' : '');
+  } else if (qr) info = res.length + ' Treffer' + (res.length ? ' · Belegsumme ' + eur(res.reduce((a, r) => a + (Number(r.b.summe) || 0), 0)) : '');
+  else if (res.length) info = res.length + ' Belege · ' + eur(res.reduce((a, r) => a + (istAusgabe(r.b) ? Number(r.b.summe) || 0 : 0), 0));
+  zeigeTreffer(res, info);
 }
 function hl(text, q) {
   let h = esc(text);
@@ -1059,8 +1071,8 @@ function zeigeTreffer(res, info) {
     const b = r.b, p = r.pos;
     const zeile = p ? (p.text + (p.klartext && p.klartext !== p.text ? ' → ' + p.klartext : '') + ' · ' + eur(p.betrag)) : (r.hint || b.kategorie);
     return '<div class="res" data-open="' + b.id + '"><div class="th" data-th="' + b.id + '"><span class="em">' + (istVertrag(b) ? belegEmoji(b) : (KAT[(p && p.kategorie) || b.kategorie] || '📦')) + '</span></div>' +
-      '<b>' + esc(b.haendler || 'Beleg') + '</b><span class="am">' + eur(b.summe) + '</span>' +
-      '<small>' + dDE(b.datum) + ' · ' + hl(zeile, q) + '</small></div>';
+      '<b>' + esc(b.haendler || 'Beleg') + '</b><span class="am">' + (r.artikel && r.artikel.length ? eur(r.artikel.reduce((x, y) => x + (Number(y.betrag) || 0), 0)) : eur(b.summe)) + '</span>' +
+      '<small>' + dDE(b.datum) + ' · ' + hl(zeile, q) + (r.artikel && r.artikel.length > 1 ? ' (+' + (r.artikel.length - 1) + ' weitere)' : '') + (r.artikel && r.artikel.length ? ' · Bon ' + eur(b.summe) : '') + '</small></div>';
   }).join('') || (q ? '<div class="empty"><div class="em">🤷</div>Nichts gefunden. Probier die ✨ KI-Suche.</div>' : '');
   ladeThumbs(res.slice(0, 40).map(r => r.b.id));
 }
@@ -1226,6 +1238,11 @@ function fillSelects() {
   ['#qKat', '#jKat'].forEach(s => { const el = $(s), v = el.value; el.innerHTML = opt('', 'Alle Kategorien') + ks.map(k => opt(k, KAT[k] + ' ' + k)).join(''); el.value = v; });
   const jahre = [...new Set(DATA.belege.map(b => (b.datum || '').slice(0, 4)).filter(Boolean))].sort().reverse();
   if (!jahre.includes(String(new Date().getFullYear()))) jahre.unshift(String(new Date().getFullYear()));
+  const qz = $('#qZeit'), qzv = qz.value, monate = [];
+  for (let i = 0; i < 18; i++) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); monate.push([d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), MON[d.getMonth()] + ' ' + d.getFullYear()]); }
+  qz.innerHTML = opt('', 'Gesamter Zeitraum') + opt('12', 'Letzte 12 Monate') + opt('jahr', 'Dieses Jahr') + opt('vorjahr', 'Letztes Jahr') +
+    '<optgroup label="Monat">' + monate.map(m => opt('m:' + m[0], m[1])).join('') + '</optgroup>';
+  qz.value = qzv;
   const jj = $('#jJahr'), jv = jj.value;
   jj.innerHTML = opt('', 'Alle Jahre') + jahre.map(y => opt(y, y)).join(''); jj.value = jv || String(new Date().getFullYear());
   const jm = $('#jMon'), mv = jm.value;
